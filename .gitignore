@@ -1,0 +1,23 @@
+# Build output
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
+
+# Visual Studio
+.vs/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Local receipt data (contains personal information)
+*.pdf
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+
+# Operating system files
+.DS_Store
+Thumbs.db

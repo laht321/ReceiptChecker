@@ -1,0 +1,21 @@
+name: ReceiptChecker
+version: "1.0.2"
+slug: receiptchecker
+description: Local receipt analysis and monthly grocery spending history
+arch:
+  - amd64
+  - aarch64
+startup: application
+boot: auto
+init: true
+stage: experimental
+ingress: true
+ingress_port: 8099
+ingress_stream: true
+panel_icon: mdi:receipt-text
+panel_title: ReceiptChecker
+panel_admin: true
+environment:
+  HomeAssistantIngress: "true"
+options: {}
+schema: {}

@@ -1,0 +1,267 @@
+﻿@page
+@model IndexModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "Your supermarket spending";
+    var swedish = CultureInfo.GetCultureInfo("sv-SE");
+    string Money(decimal amount) => amount.ToString("N2", swedish) + " kr";
+    string Css(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
+    string[] palette = ["#2f6b4f", "#e09f3e", "#3a7ca5", "#9e2a2b", "#81b29a", "#6d597a", "#e07a5f", "#335c67", "#d4a373", "#588157", "#b5838d", "#457b9d", "#bc6c25", "#4a4e69", "#a3b18a", "#f2cc8f", "#c9ada7", "#7f5539", "#5e8b7e", "#d17a22", "#8d99ae", "#a26769"];
+    var categories = Model.Categories.ToList();
+    var positiveCategories = categories.Where(category => category.Amount > 0 && category.Name != "Discounts").ToList();
+    var notCharted = categories.Except(positiveCategories).ToList();
+    var chartTotal = positiveCategories.Sum(category => category.Amount);
+    var segmentGap = positiveCategories.Count > 1 ? 0.6m : 0m;
+    var chartItems = new List<(string Name, decimal Amount, string Color, decimal Share, decimal Dash, decimal Offset)>();
+    decimal position = 0;
+    for (var index = 0; index < positiveCategories.Count; index++)
+    {
+        var share = positiveCategories[index].Amount / chartTotal * 100;
+        chartItems.Add((positiveCategories[index].Name, positiveCategories[index].Amount, palette[index % palette.Length],
+            share, Math.Max(share - segmentGap, 0.05m), 25 - position));
+        position += share;
+    }
+}
+
+<section class="hero">
+    <span class="eyebrow">A clearer picture of your groceries</span>
+    <h1>Small purchases.<br />The whole picture.</h1>
+    <p>Turn your ICA receipts from Kivra into a simple breakdown of where your supermarket money goes.</p>
+</section>
+
+<section class="panel upload-panel" aria-labelledby="upload-title">
+    <div>
+        <span class="step">01 / IMPORT</span>
+        <h2 id="upload-title">Bring your receipts</h2>
+        <p>Choose one PDF or a whole batch. We'll add up the items, discounts and deposits.</p>
+    </div>
+    <form method="post" enctype="multipart/form-data" id="receipt-form">
+        <input type="hidden" asp-for="Period" />
+        <label for="receipts" class="file-label">ICA receipt PDFs</label>
+        <input id="receipts" asp-for="Uploads" type="file" accept=".pdf,application/pdf" multiple required aria-describedby="upload-help" />
+        <p id="upload-help" class="muted">Up to 20 files &middot; 10 MB each &middot; 50 MB total</p>
+        <p id="file-status" role="status" class="muted"></p>
+        <button type="submit" id="analyze-button">Analyze receipts <span aria-hidden="true">&rarr;</span></button>
+    </form>
+    <p class="privacy-note">Parsed results are saved locally for your spending history. PDFs are not kept. See Privacy for details.</p>
+</section>
+
+@if (Model.ImportAttempted)
+{
+    <p class="notice import-status" role="status">Saved @Model.SavedCount new receipt(s). Receipts are grouped by their printed purchase date; your current month selection stays in place.</p>
+}
+
+@if (Model.Errors.Count > 0)
+{
+    <section class="notice error" role="alert">
+        <h2>Some receipts need attention</h2>
+        <ul>@foreach (var error in Model.Errors) { <li>@error</li> }</ul>
+    </section>
+}
+
+@if (Model.StoredCount > 0)
+{
+    <section class="panel monthly-panel" aria-labelledby="monthly-title">
+        <span class="step">02 / MONTHLY STATUS</span>
+        <h2 id="monthly-title">Spending by purchase month</h2>
+        <p class="muted">Receipts are grouped by the first date found on them, not the upload date. Check receipt details for accuracy. Undated receipts are excluded from monthly totals.</p>
+        <form method="get" class="period-form">
+            <label for="period">View spending for</label>
+            <select id="period" asp-for="Period">
+                <option value="">All time</option>
+                @foreach (var month in Model.Months)
+                {
+                    <option value="@month.Month">@month.Month</option>
+                }
+                <option value="unknown">Date unknown (@Model.UnknownDateCount)</option>
+            </select>
+            <button type="submit">Show</button>
+        </form>
+        @if (Model.Months.Count > 0)
+        {
+            var history = Model.Months.OrderBy(month => month.Month, StringComparer.Ordinal).ToList();
+            var maximum = Math.Max(history.Max(month => month.Amount), 0);
+            var minimum = Math.Min(history.Min(month => month.Amount), 0);
+            var range = maximum - minimum;
+            if (range == 0) range = 1;
+            var width = Math.Max(600, history.Count * 100 + 40);
+            var columnWidth = (width - 40m) / history.Count;
+            var baseline = 30 + maximum / range * 100;
+            <figure class="history-chart" aria-labelledby="history-title" aria-describedby="history-note">
+                <figcaption id="history-title">Monthly spending history</figcaption>
+                <div class="history-scroll" tabindex="0" role="region" aria-label="Monthly spending graph; scroll horizontally for more months">
+                    <svg viewBox="0 0 @width 175" style="min-width: @(width)px" role="group" aria-label="Monthly extracted spending in SEK">
+                        <line class="history-grid" x1="20" y1="30" x2="@(width - 20)" y2="30" />
+                        <line class="history-grid" x1="20" y1="80" x2="@(width - 20)" y2="80" />
+                        <line class="history-baseline" x1="20" y1="@Css(baseline)" x2="@(width - 20)" y2="@Css(baseline)" />
+                        @for (var index = 1; index < history.Count; index++)
+                        {
+                            var previous = history[index - 1];
+                            var current = history[index];
+                            var consecutive = DateOnly.ParseExact(previous.Month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture).AddMonths(1)
+                                == DateOnly.ParseExact(current.Month + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                            <line class="history-line @(consecutive ? "" : "history-gap")"
+                                  x1="@Css(20 + (index - 0.5m) * columnWidth)" y1="@Css(30 + (maximum - previous.Amount) / range * 100)"
+                                  x2="@Css(20 + (index + 0.5m) * columnWidth)" y2="@Css(30 + (maximum - current.Amount) / range * 100)" />
+                        }
+                        @for (var index = 0; index < history.Count; index++)
+                        {
+                            var month = history[index];
+                            var center = 20 + (index + 0.5m) * columnWidth;
+                            var pointY = 30 + (maximum - month.Amount) / range * 100;
+                            var labelY = pointY - 12;
+                            var label = $"{month.Month}: {Money(month.Amount)}, {month.Count} receipt(s). Show this month.";
+                            <a href="@Url.Content("~/")?period=@month.Month" class="history-month @(Model.Period == month.Month ? "selected" : "")" aria-label="@label" aria-current="@(Model.Period == month.Month ? "true" : "false")" data-history-month="@month.Month" data-history-amount="@Css(month.Amount)">
+                                <title>@label</title>
+                                <rect class="history-hit-area" x="@Css(center - columnWidth / 2 + 4)" y="10" width="@Css(columnWidth - 8)" height="160" rx="8" />
+                                <circle class="history-point" cx="@Css(center)" cy="@Css(pointY)" r="4" />
+                                <text class="history-amount" x="@Css(center)" y="@Css(labelY)" text-anchor="middle">@month.Amount.ToString("N0", swedish)</text>
+                                <text class="history-label" x="@Css(center)" y="160" text-anchor="middle">@month.Month</text>
+                            </a>
+                        }
+                    </svg>
+                </div>
+                <p id="history-note" class="muted">SEK, including deposits and discounts. Hover or focus a point for its amount; click to view its month. Dashed lines indicate missing months, not zero spending. History stays visible when filtering; incomplete uploads can make totals look lower.</p>
+            </figure>
+            <details class="history-details">
+                <summary>Monthly totals and receipt counts</summary>
+                <div class="table-scroll"><table><thead><tr><th>Month</th><th>Receipts</th><th class="number">Extracted spending</th></tr></thead><tbody>
+                @foreach (var month in Model.Months)
+                {
+                    <tr><td><a href="@Url.Content("~/")?period=@month.Month">@month.Month</a></td><td>@month.Count</td><td class="number">@Money(month.Amount)</td></tr>
+                }
+                </tbody></table></div>
+            </details>
+        }
+        @if (Model.UnknownDateCount > 0)
+        {
+            <p class="muted"><a href="@Url.Content("~/?period=unknown")">Review @Model.UnknownDateCount receipt(s) with unknown dates</a>.</p>
+        }
+    </section>
+}
+
+@if (Model.Receipts.Count > 0)
+{
+    <section class="results" aria-labelledby="results-title">
+        <div class="section-heading">
+            <div><span class="step">03 / OVERVIEW</span><h2 id="results-title">Your spending, unpacked</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "All saved receipts" : Model.Period == "unknown" ? "Receipts with unknown dates" : $"Purchase month: {Model.Period}")</p></div>
+            <span class="badge @(Model.AllVerified ? "verified" : "review")">@(Model.AllVerified ? "All totals match" : "Review needed")</span>
+        </div>
+        <div class="stats">
+            <article class="stat featured"><span>Extracted spending</span><strong>@Money(Model.ExtractedTotal)</strong><small>Items + deposits - discounts</small></article>
+            <article class="stat"><span>Receipt payments</span><strong>@Money(Model.PaidTotal)</strong><small>@Model.Receipts.Count receipt(s) read; @Model.Receipts.Count(receipt => !receipt.Paid.HasValue) missing total(s)</small></article>
+            <article class="stat"><span>Discounts received</span><strong>@Money(Model.Discounts)</strong><small>Included in extracted spending</small></article>
+            <article class="stat"><span>Average receipt</span><strong>@Money(Model.ExtractedTotal / Model.Receipts.Count)</strong><small>Based on extracted items</small></article>
+        </div>
+        @if (!Model.AllVerified)
+        {
+            <p class="notice error">At least one receipt could not be reconciled. The breakdown may be incomplete; check the warnings below before relying on it.</p>
+        }
+        <section class="panel export-panel" aria-labelledby="export-title">
+            <div>
+                <h3 id="export-title">Share results for category review</h3>
+                <p class="muted">Download a JSON summary and attach it in chat for help categorizing items. It includes product names, article numbers, categories, quantities and spending, but not receipt filenames, store names, dates or payment details. Review it before sharing; purchases may still be sensitive.</p>
+                <noscript><p class="notice error">Enable JavaScript to download the report.</p></noscript>
+                <p id="export-status" class="muted" role="status"></p>
+            </div>
+            <button type="button" id="export-button" hidden>Download JSON report <span aria-hidden="true">&darr;</span></button>
+            <textarea id="export-data" hidden>@Model.ExportJson()</textarea>
+        </section>
+        <section class="panel chart-panel" aria-labelledby="category-chart-title" data-chart>
+            <div class="chart-header">
+                <div>
+                    <h3 id="category-chart-title">Where it goes</h3>
+                    <p class="muted">Click a category to hide or show it. Click a slice to focus on that category. The product list follows your selection.</p>
+                </div>
+                <div class="chart-actions" data-chart-actions hidden>
+                    <button type="button" class="chip-action" data-chart-all>Show all</button>
+                    <button type="button" class="chip-action" data-chart-none>Hide all</button>
+                </div>
+            </div>
+            @if (chartTotal > 0)
+            {
+                <div class="chart-body">
+                    <figure class="donut">
+                        <svg viewBox="0 0 42 42" role="img" aria-labelledby="category-chart-title" aria-describedby="donut-summary">
+                            <circle class="donut-track" cx="21" cy="21" r="15.9155" />
+                            @for (var index = 0; index < chartItems.Count; index++)
+                            {
+                                var item = chartItems[index];
+                                <circle class="donut-segment" cx="21" cy="21" r="15.9155" stroke="@item.Color" stroke-dasharray="@Css(item.Dash) @Css(100 - item.Dash)" stroke-dashoffset="@Css(item.Offset)" data-index="@index"><title>@item.Name: @Money(item.Amount)</title></circle>
+                            }
+                        </svg>
+                        <figcaption class="donut-center" id="donut-summary" aria-live="polite">
+                            <span data-center-label>Total</span>
+                            <strong data-center-amount>@Money(chartTotal)</strong>
+                            <small data-center-detail>@chartItems.Count categories</small>
+                        </figcaption>
+                    </figure>
+                    <ul class="chart-legend" aria-label="Categories">
+                    @for (var index = 0; index < chartItems.Count; index++)
+                    {
+                        var item = chartItems[index];
+                        <li>
+                            <button type="button" class="legend-chip" aria-pressed="true" data-index="@index" data-category="@item.Name" data-amount="@Css(item.Amount)" style="--chip-color: @item.Color">
+                                <span class="legend-dot" aria-hidden="true"></span>
+                                <span class="legend-name">@item.Name</span>
+                                <span class="legend-share" data-share>@item.Share.ToString("0.0", swedish)%</span>
+                                <span class="legend-amount">@Money(item.Amount)</span>
+                            </button>
+                        </li>
+                    }
+                    </ul>
+                </div>
+            }
+            else
+            {
+                <p class="muted">No positive category totals to chart.</p>
+            }
+            <p class="muted chart-footnote">
+                Shares are of positive category totals, including deposits.
+                @if (notCharted.Count > 0)
+                {
+                    <text>Not in chart: @string.Join(" · ", notCharted.Select(category => $"{category.Name} {Money(category.Amount)}")).</text>
+                }
+                Categories are keyword-based; unrecognized items stay in Other / review.
+            </p>
+        </section>
+        <section class="panel products-panel" aria-labelledby="products-title">
+            <h3 id="products-title">What you bought</h3>
+            <p class="muted">Products ranked by spending. Matching names are combined; quantities in different units are not mixed.</p>
+            <p class="muted filter-status" data-product-filter-status role="status"></p>
+            <div class="table-scroll"><table><thead><tr><th>Product</th><th>Receipts</th><th class="number">Spent</th></tr></thead><tbody>
+            @foreach (var product in Model.Products)
+            {
+                <tr data-product-category="@product.Category"><td>@product.Name<small class="product-category">@product.Category</small></td><td>@product.Receipts</td><td class="number">@Money(product.Amount)</td></tr>
+            }
+            </tbody></table></div>
+        </section>
+        <div class="section-heading"><div><span class="step">04 / CHECK THE DETAILS</span><h2>Receipt by receipt</h2></div></div>
+        @foreach (var receipt in Model.Receipts)
+        {
+            <details class="panel receipt">
+                <summary><span><strong>@receipt.Store</strong><small>@(receipt.Date?.ToString("yyyy-MM-dd") ?? "Date unknown") &middot; @receipt.FileName</small></span><span>@Money(receipt.ItemTotal) <span class="badge @(receipt.IsReconciled ? "verified" : "review")">@(receipt.IsReconciled ? "Matches" : "Check")</span></span></summary>
+                @if (receipt.Warnings.Count > 0)
+                {
+                    <ul class="notice error">@foreach (var warning in receipt.Warnings) { <li>@warning</li> }</ul>
+                }
+                <p class="muted">Receipt payment: @(receipt.Paid.HasValue ? Money(receipt.Paid.Value) : "Unknown") &middot; Extracted: @Money(receipt.ItemTotal)</p>
+                <div class="table-scroll"><table><thead><tr><th>Item</th><th>Category</th><th>Quantity</th><th class="number">Amount</th></tr></thead><tbody>
+                @foreach (var item in receipt.Items)
+                {
+                    <tr><td>@item.Name</td><td>@item.Category</td><td>@item.Quantity.ToString("0.##", swedish) @item.Unit</td><td class="number">@Money(item.Amount)</td></tr>
+                }
+                </tbody></table></div>
+            </details>
+        }
+    </section>
+}
+else if (Model.StoredCount > 0)
+{
+    <section class="empty-state"><h2>No receipts in this selection.</h2><p>Choose another month or all time to see your saved spending.</p></section>
+}
+else
+{
+    <section class="empty-state"><span class="step">LESS GUESSWORK. MORE CLARITY.</span><h2>Know what's in your basket.</h2><p>See your biggest purchases, spot spending patterns, and keep discounts in the picture.<br />Start by uploading an ICA receipt above.</p></section>
+}
+

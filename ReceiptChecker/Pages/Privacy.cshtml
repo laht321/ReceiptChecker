@@ -1,0 +1,17 @@
+﻿@page
+@model PrivacyModel
+@{
+    ViewData["Title"] = "Privacy";
+}
+<section class="panel privacy-page">
+    <span class="step">YOUR RECEIPTS, YOUR INFORMATION</span>
+    <h1>How your data is handled</h1>
+    <p>PDFs are uploaded to the server running this application. Receipt text is processed there using PdfPig. No receipt content is sent to an AI service or another external service.</p>
+    <p>Parsed receipt details, filenames, dates, spending, warnings and PDF hashes are saved in a local SQLite database on the server until you remove the database file. The original PDFs are not saved, although ASP.NET Core may temporarily buffer uploads on disk during a request. See the README for the database location and backup instructions.</p>
+    <p>If you download the optional JSON report, it is saved by your browser to your device and remains there until you remove it. It excludes filenames, store names, dates and payment details, but includes purchases and spending. Review it before sharing; it is not sent automatically.</p>
+    <p>Import failures are logged by error type, without receipt contents or filenames. Your browser may keep the selected files or page visible until you close it. Do not upload sensitive receipts to an instance you do not trust.</p>
+    <h2>Accuracy and supported receipts</h2>
+    <p>This first version supports text-based ICA Kivra receipts with a description, article number, price, quantity and amount table. Scanned PDFs require OCR and are not supported. Other layouts may need additional parsing rules.</p>
+    <p>Receipt amounts are used as printed, including separate discounts and deposits. A matching total checks arithmetic, not the accuracy of product names or categories. Categories use approximate Swedish product-name keywords; an otherwise unclear product followed immediately by a matching bottle deposit is treated as a drink. Other unclear products remain in Other / review.</p>
+    <a href="@Url.Content("~/")">Back to your spending &rarr;</a>
+</section>
