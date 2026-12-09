@@ -107,6 +107,12 @@ th { font-weight: 500; color: var(--muted); font-size: 12px; padding: 12px 8px; 
 td { padding: 14px 8px; border-bottom: 1px solid #e8ece3; }
 .number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .product-category { display: block; color: var(--muted); font-size: 11px; margin-top: 4px; }
+.category-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 4px; }
+.category-select { max-width: 100%; padding: 3px 6px; font-size: 11px; color: var(--muted); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.category-select:hover, .category-select:focus { color: var(--ink); background: white; border-color: #9cab9d; }
+.category-save { padding: 3px 10px; font-size: 11px; gap: 0; }
+.category-save[hidden] { display: none; }
+.override-note { color: var(--green); font-size: 11px; font-weight: 600; }
 .badge { display: inline-block; font-size: 11px; padding: 7px 10px; border-radius: 20px; white-space: nowrap; font-weight: 600; }
 .verified { color: #275b3d; background: #e0eddf; }
 .review { color: #805212; background: #f6e8c8; }

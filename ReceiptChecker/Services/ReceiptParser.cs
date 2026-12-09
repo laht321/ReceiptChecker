@@ -142,7 +142,7 @@ public sealed class ReceiptParser
     /// current category rules. Recovered deposits are added after the other items, since
     /// their original position is not known.
     /// </summary>
-    public static Receipt RefreshSaved(Receipt receipt)
+    public static Receipt RefreshSaved(Receipt receipt, IReadOnlyDictionary<string, string>? overrides = null)
     {
         var items = receipt.Items.ToList();
         var warnings = new List<string>();
@@ -157,8 +157,20 @@ public sealed class ReceiptParser
         if (receipt.Paid.HasValue && Math.Abs(receipt.Paid.Value - items.Sum(item => item.Amount)) > 0.01m)
             warnings.Add(MismatchWarning);
 
-        return receipt with { Items = ApplyCurrentCategories(items), Warnings = warnings };
+        var categorized = ApplyCurrentCategories(items);
+        if (overrides is { Count: > 0 })
+        {
+            categorized = categorized.Select(item =>
+                item.Category is not ("Deposits" or "Discounts") && overrides.TryGetValue(item.Name, out var category)
+                    ? item with { Category = category }
+                    : item).ToList();
+        }
+        return receipt with { Items = categorized, Warnings = warnings };
     }
+
+    /// <summary>Category names a user can choose for a product, in rule order.</summary>
+    public static IReadOnlyList<string> SelectableCategories =>
+        Rules.Select(rule => rule.Category).Append("Other / review").Distinct().ToList();
 
     private static decimal Money(string text) => decimal.Parse(text.Replace('.', ','), NumberStyles.Number, Swedish);
 
@@ -186,10 +198,7 @@ public sealed class ReceiptParser
         return result;
     }
 
-    private static string Categorize(string name)
-    {
-        var text = name.Trim();
-        (string Category, string[] Keywords)[] rules =
+    private static readonly (string Category, string[] Keywords)[] Rules =
         [
             ("Baby & child", ["BabySemp", "Tvättser", "Fruktmums", "Fruktstång Jordgub", "fruktstång", "Tvättser lock opar", "up&go", "comfort s", "nan pro", "min frukt", "blöj", "blöja", "barnmat", "välling", "ersättning", "barnservett", "nappar"]),
             ("Personal care", ["Karies", "Babl Tandb", "Jordan Tandb B 1p", "Refill eltandborst", "Snail Peptide Mask", "Tissue Mask Dry", "Nourishin Body Lot", "schampo", "shampoo", "balsam", "tvål", "tandkräm", "tandkr", "tandborste", "plackers", "proemalj", "deodorant", "deo", "hudkräm", "rakning", "hygien", "bindor", "tampong", "trosskydd", "inkontinens", "discreet", "desinficer", "menthol"]),
@@ -211,9 +220,13 @@ public sealed class ReceiptParser
             ("Clothing & accessories", ["keps"]),
             ("Misc", ["Bestick", "lykta", "Skål", "gaspåfyllning", "Butangas 300ml", "EXCELLENCE FUSION", "Sifferljus 2", "Sifferljus 3", "Servett 20cm Botan", "Bakplåtspapper rul", "leksaker", "sugrör"])
         ];
+
+    private static string Categorize(string name)
+    {
+        var text = name.Trim();
         string? category = null;
         var longestMatch = 0;
-        foreach (var rule in rules)
+        foreach (var rule in Rules)
         {
             foreach (var keyword in rule.Keywords)
             {

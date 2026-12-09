@@ -125,6 +125,19 @@ if (chart && chart.querySelector(".legend-chip")) {
     render();
 }
 
+// Category overrides save as soon as a new category is picked; the Save button
+// remains only as a fallback when JavaScript is unavailable.
+for (const form of document.querySelectorAll(".category-form")) {
+    const select = form.querySelector(".category-select");
+    const save = form.querySelector(".category-save");
+    save.hidden = true;
+    select.addEventListener("change", () => {
+        select.disabled = true;
+        form.appendChild(Object.assign(document.createElement("input"), { type: "hidden", name: "category", value: select.value }));
+        form.submit();
+    });
+}
+
 const exportButton = document.getElementById("export-button");
 const exportData = document.getElementById("export-data");
 if (exportButton && exportData) {

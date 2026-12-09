@@ -227,12 +227,37 @@
         </section>
         <section class="panel products-panel" aria-labelledby="products-title">
             <h3 id="products-title">What you bought</h3>
-            <p class="muted">Products ranked by spending. Matching names are combined; quantities in different units are not mixed.</p>
+            <p class="muted">Products ranked by spending. Matching names are combined; quantities in different units are not mixed. Change a product's category to save it for that exact product name; it applies to all saved and future receipts.</p>
             <p class="muted filter-status" data-product-filter-status role="status"></p>
             <div class="table-scroll"><table><thead><tr><th>Product</th><th>Receipts</th><th class="number">Spent</th></tr></thead><tbody>
             @foreach (var product in Model.Products)
             {
-                <tr data-product-category="@product.Category"><td>@product.Name<small class="product-category">@product.Category</small></td><td>@product.Receipts</td><td class="number">@Money(product.Amount)</td></tr>
+                var isOverridden = Model.CategoryOverrides.ContainsKey(product.Name);
+                <tr data-product-category="@product.Category"><td>@product.Name
+                    <form method="post" asp-page-handler="Category" class="category-form">
+                        <input type="hidden" name="product" value="@product.Name" />
+                        <input type="hidden" name="period" value="@Model.Period" />
+                        <select name="category" class="category-select" aria-label="Category for @product.Name">
+                            @if (isOverridden)
+                            {
+                                <option value="">Reset to automatic</option>
+                            }
+                            else
+                            {
+                                <option value="" selected>@product.Category (automatic)</option>
+                            }
+                            @foreach (var category in Model.SelectableCategories)
+                            {
+                                <option value="@category" selected="@(isOverridden && category == product.Category)">@category</option>
+                            }
+                        </select>
+                        @if (isOverridden)
+                        {
+                            <small class="override-note">Set by you</small>
+                        }
+                        <button type="submit" class="category-save">Save</button>
+                    </form>
+                </td><td>@product.Receipts</td><td class="number">@Money(product.Amount)</td></tr>
             }
             </tbody></table></div>
         </section>

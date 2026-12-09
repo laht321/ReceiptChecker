@@ -27,6 +27,8 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
     public int SavedCount { get; private set; }
     public bool ImportAttempted { get; private set; }
     public int StoredCount { get; private set; }
+    public IReadOnlyDictionary<string, string> CategoryOverrides { get; private set; } = new Dictionary<string, string>();
+    public IReadOnlyList<string> SelectableCategories { get; } = ReceiptParser.SelectableCategories;
     public decimal ExtractedTotal => Receipts.Sum(receipt => receipt.ItemTotal);
     public decimal PaidTotal => Receipts.Sum(receipt => receipt.Paid ?? 0);
     public decimal Discounts => Receipts.Sum(receipt => receipt.Discounts);
@@ -80,6 +82,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
     private async Task LoadAsync(CancellationToken cancellationToken)
     {
         var all = await store.GetAllAsync(cancellationToken);
+        CategoryOverrides = await store.GetCategoryOverridesAsync(cancellationToken);
         StoredCount = all.Count;
         UnknownDateCount = all.Count(receipt => !receipt.Date.HasValue);
         Months.AddRange(all.Where(receipt => receipt.Date.HasValue)
@@ -98,6 +101,26 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         Receipts.AddRange(all.Where(receipt => string.IsNullOrEmpty(Period) ||
             (Period == "unknown" ? !receipt.Date.HasValue : receipt.Date?.ToString("yyyy-MM", CultureInfo.InvariantCulture) == Period))
             .OrderByDescending(receipt => receipt.Date));
+    }
+
+    /// <summary>
+    /// Saves the user's category for one product name. An empty category removes the override
+    /// so the automatic keyword rules apply again.
+    /// </summary>
+    public async Task<IActionResult> OnPostCategoryAsync(string? product, string? category, CancellationToken cancellationToken)
+    {
+        product = product?.Trim();
+        category = string.IsNullOrWhiteSpace(category) ? null : category.Trim();
+        if (string.IsNullOrEmpty(product) || product.Length > 200 ||
+            (category is not null && !SelectableCategories.Contains(category, StringComparer.Ordinal)))
+        {
+            Errors.Add("That category could not be saved. Choose a category from the list and try again.");
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+
+        await store.SetCategoryOverrideAsync(product, category, cancellationToken);
+        return RedirectToPage(null, null, string.IsNullOrEmpty(Period) ? null : new { period = Period }, "products-title");
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
