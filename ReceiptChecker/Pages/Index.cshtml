@@ -39,7 +39,7 @@
         <input type="hidden" asp-for="Period" />
         <label for="receipts" class="file-label">ICA receipt PDFs</label>
         <input id="receipts" asp-for="Uploads" type="file" accept=".pdf,application/pdf" multiple required aria-describedby="upload-help" />
-        <p id="upload-help" class="muted">Up to 20 files &middot; 10 MB each &middot; 50 MB total</p>
+        <p id="upload-help" class="muted">Up to 100 files &middot; 10 MB each &middot; 50 MB total</p>
         <p id="file-status" role="status" class="muted"></p>
         <button type="submit" id="analyze-button">Analyze receipts <span aria-hidden="true">&rarr;</span></button>
     </form>

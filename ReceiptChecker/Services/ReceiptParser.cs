@@ -12,7 +12,7 @@ public sealed class ReceiptParser
     private static readonly CultureInfo Swedish = CultureInfo.GetCultureInfo("sv-SE");
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromSeconds(1);
     private static readonly Regex Product = new(@"^(?<name>.+?)\s+(?<article>\d{5,14})\s+(?<price>-?\d+[,.]\d{2})\s+(?<quantity>-?\d+[,.]\d+)\s+(?<unit>st|kg|g|l|liter)\s+(?<amount>-?\d+[,.]\d{2})$", RegexOptions.IgnoreCase, RegexTimeout);
-    private static readonly Regex Deposit = new(@"^(?<name>Pant.*?)\s+(?<price>\d+[,.]\d{2})\s+(?<quantity>\d+(?:[,.]\d+)?)\s+(?<amount>-?\d+[,.]\d{2})$", RegexOptions.IgnoreCase, RegexTimeout);
+    private static readonly Regex Deposit = new(@"^\*?\s*(?<name>Pant.*?)\s+(?<price>\d+[,.]\d{2})\s+(?<quantity>\d+(?:[,.]\d+)?)\s+(?<amount>-?\d+[,.]\d{2})$", RegexOptions.IgnoreCase, RegexTimeout);
     private static readonly Regex Adjustment = new(@"^(?<name>.+?)\s+(?<amount>-\d+[,.]\d{2})$", RegexOptions.None, RegexTimeout);
     private static readonly Regex Paid = new(@"^(?:Betalat|Att betala|Summa att betala|Totalt(?: SEK)?)\s+(?<amount>-?\d+[,.]\d{2})(?:\s*kr)?$", RegexOptions.IgnoreCase, RegexTimeout);
     private static readonly Regex Date = new(@"\b\d{4}-\d{2}-\d{2}\b", RegexOptions.None, RegexTimeout);
@@ -106,8 +106,7 @@ public sealed class ReceiptParser
                 var quantity = Money(deposit.Groups["quantity"].Value);
                 if (items.Count > 0 && items[^1].Category == "Other / review" && items[^1].Quantity == quantity)
                     items[^1] = items[^1] with { Category = "Drinks" };
-                items.Add(new ReceiptItem(deposit.Groups["name"].Value, null, quantity,
-                    "st", Money(deposit.Groups["amount"].Value), "Deposits"));
+                items.Add(DepositItem(deposit));
                 continue;
             }
             var adjustment = Adjustment.Match(line);
@@ -117,7 +116,7 @@ public sealed class ReceiptParser
                     Money(adjustment.Groups["amount"].Value), "Discounts"));
                 continue;
             }
-            warnings.Add($"Could not interpret item row: {line}");
+            warnings.Add(UnreadRowWarning + line);
         }
 
         if (!sawTable || items.Count == 0)
@@ -125,35 +124,92 @@ public sealed class ReceiptParser
         if (!date.HasValue) warnings.Add("The purchase date could not be read.");
         if (!paid.HasValue) warnings.Add("The payment total could not be read; extracted spending is unverified.");
         else if (Math.Abs(paid.Value - items.Sum(item => item.Amount)) > 0.01m)
-            warnings.Add("Extracted items do not match the payment total. Treat this breakdown as incomplete and check the original receipt.");
+            warnings.Add(MismatchWarning);
 
         return new Receipt(fileName, store, date, paid, items, warnings);
     }
 
+    private const string UnreadRowWarning = "Could not interpret item row: ";
+    private const string MismatchWarning = "Extracted items do not match the payment total. Treat this breakdown as incomplete and check the original receipt.";
+
+    private static ReceiptItem DepositItem(Match deposit) => new(deposit.Groups["name"].Value, null,
+        Money(deposit.Groups["quantity"].Value), "st", Money(deposit.Groups["amount"].Value), "Deposits");
+
+    /// <summary>
+    /// Brings a receipt saved by an older version up to date without the original PDF:
+    /// recovers deposit rows that were only kept as "could not interpret" warnings
+    /// (for example "*Pant 2,00 4 8,00"), re-checks the payment total and re-applies the
+    /// current category rules. Recovered deposits are added after the other items, since
+    /// their original position is not known.
+    /// </summary>
+    public static Receipt RefreshSaved(Receipt receipt)
+    {
+        var items = receipt.Items.ToList();
+        var warnings = new List<string>();
+        foreach (var warning in receipt.Warnings)
+        {
+            var deposit = warning.StartsWith(UnreadRowWarning, StringComparison.Ordinal)
+                ? Deposit.Match(warning[UnreadRowWarning.Length..])
+                : Match.Empty;
+            if (deposit.Success) items.Add(DepositItem(deposit));
+            else if (warning != MismatchWarning) warnings.Add(warning);
+        }
+        if (receipt.Paid.HasValue && Math.Abs(receipt.Paid.Value - items.Sum(item => item.Amount)) > 0.01m)
+            warnings.Add(MismatchWarning);
+
+        return receipt with { Items = ApplyCurrentCategories(items), Warnings = warnings };
+    }
+
     private static decimal Money(string text) => decimal.Parse(text.Replace('.', ','), NumberStyles.Number, Swedish);
+
+    /// <summary>
+    /// Re-applies the current category rules to items that were saved with older rules.
+    /// Deposits and discounts are kept, and an unclear item directly followed by a deposit
+    /// with the same quantity is treated as a drink, as during import.
+    /// </summary>
+    public static IReadOnlyList<ReceiptItem> ApplyCurrentCategories(IReadOnlyList<ReceiptItem> items)
+    {
+        var result = new List<ReceiptItem>(items.Count);
+        foreach (var item in items)
+        {
+            if (item.Category is "Deposits" or "Discounts")
+            {
+                if (item.Category == "Deposits" && result.Count > 0 && result[^1].Category == "Other / review" && result[^1].Quantity == item.Quantity)
+                    result[^1] = result[^1] with { Category = "Drinks" };
+                result.Add(item);
+            }
+            else
+            {
+                result.Add(item with { Category = Categorize(item.Name) });
+            }
+        }
+        return result;
+    }
 
     private static string Categorize(string name)
     {
         var text = name.Trim();
         (string Category, string[] Keywords)[] rules =
         [
-            ("Baby & child", ["BabySemp", "Tvättser", "Fruktmums", "Fruktstång Jordgub", "Tvättser lock opar", "up&go", "blöj", "blöja", "barnmat", "välling", "ersättning", "barnservett", "nappar"]),
-            ("Personal care", ["Karies", "Babl Tandb", "Jordan Tandb B 1p", "Refill eltandborst", "Snail Peptide Mask", "Tissue Mask Dry", "Nourishin Body Lot", "schampo", "shampoo", "tvål", "tandkräm", "tandborste", "deodorant", "hudkräm", "rakning", "hygien", "bindor", "tampong"]),
-            ("Household & cleaning", ["Bad & Toalett 24p", "Mat & Kök hushåll", "Diskmed", "diskmedel", "tvättmedel", "sköljmedel", "diskmedel", "disksvamp", "rengöring", "toalettpapper", "hushållspapper", "soppåse", "avfallspåse", "städspray", "batteri"]),
-            ("Snacks & sweets", ["pistage", "Pistagelängd", "Västkust Räfflade", "Helnöt", "Fizzypop", "Saffransmazarin", "Cookie tripp.chokl", "TUC Sour Cream&Oni", "Digestive", "TUC thin", "Dipmix Holiday", "Dippmix Ranch", "Schweizernöt", "Dippmix Sweet Chil", "chips", "fudge", "g&b", "mintkrokant", "choklad", "godis", "japp", "glass", "lösgodis", "kex", "kaka", "kakor", "snacks", "popcorn", "lakrits", "vingummi", "nötter"]),
-            ("Fruit & vegetables", ["Mango", "Mango med mörk cho", "Avocado", "Plommon", "Kruksallat", "Spenat", "Babyspenat", "pumpa", "småcitrus", "lime", "banan", "paprika", "äpple", "päron", "tomat", "gurka", "potatis", "morot", "sallad", "lök", "avokado", "citron", "apelsin", "druv", "bär", "broccoli", "blomkål", "zucchini", "champinjon", "svamp"]),
-            ("Meat, fish & protein", ["Tryffelsalami", "Prosciutto", "Pepparsalami", "Tångcaviar röd", "fläsk", "kyckling", "nötfärs", "köttfärs", "lax", "fisk", "korv", "bacon", "skinka", "kött", "tofu", "färs", "kalkon", "ryggbiff", "lövbiff"]),
-            ("Dairy & eggs", ["Chee", "Grek", "Herrgård", "Chedd", "Gräddfil", "LF Matlagn grä 13%", "Oval Brie", "Mozzarella Mini", "Eko Standardmjö 3%", "Protein Light Chee", "goudaost", "ost vitlök", "ost light", "mjölk", "yoghurt", "fil naturell", "grädde", "smör", "ost", "ägg", "kvarg", "crème fraiche", "creme fraiche", "keso", "margarin"]),
-            ("Bread & bakery", ["Småfranska slät", "Barkis", "levain", "crostini", "bröd", "husets vita", "tortilla", "baguette", "fralla", "knäckebröd", "pitabröd", "toast", "bulle", "croissant", "bakelse"]),
+            ("Baby & child", ["BabySemp", "Tvättser", "Fruktmums", "Fruktstång Jordgub", "fruktstång", "Tvättser lock opar", "up&go", "comfort s", "nan pro", "min frukt", "blöj", "blöja", "barnmat", "välling", "ersättning", "barnservett", "nappar"]),
+            ("Personal care", ["Karies", "Babl Tandb", "Jordan Tandb B 1p", "Refill eltandborst", "Snail Peptide Mask", "Tissue Mask Dry", "Nourishin Body Lot", "schampo", "shampoo", "balsam", "tvål", "tandkräm", "tandkr", "tandborste", "plackers", "proemalj", "deodorant", "deo", "hudkräm", "rakning", "hygien", "bindor", "tampong", "trosskydd", "inkontinens", "discreet", "desinficer", "menthol"]),
+            ("Household & cleaning", ["Bad & Toalett 24p", "Mat & Kök hushåll", "Diskmed", "diskmedel", "tvättmedel", "color", "sköljmedel", "disksvamp", "diskborste", "svinto", "rengöring", "toalett", "toalettpapper", "hushållspapper", "soppåse", "avfallspåse", "städspray", "batteri", "knappcell", "dammsugpåse", "engångshandske", "fryspåsar", "ziplock", "oblekta", "lampolja", "spolarvätska", "briketter", "ugn g4"]),
+            ("Snacks & sweets", ["pistage", "Pistagelängd", "pistasch", "cashew", "Västkust Räfflade", "räfflade", "Helnöt", "Fizzypop", "Saffransmazarin", "Cookie tripp.chokl", "cookies", "biscoff", "TUC Sour Cream&Oni", "sour cream", "sourcream", "lättsaltade", "vinäger & salt", "potatischi", "tortilla chips", "super crunch", "Digestive", "TUC thin", "Dipmix Holiday", "Dippmix Ranch", "dippmix", "Schweizernöt", "Dippmix Sweet Chil", "chips", "fudge", "g&b", "mintkrokant", "choklad", "chocolate", "proteinbar", "frukt bar", "godis", "japp", "glass", "piggelin", "strawberry twist", "skruven", "bon bons", "palle kuling", "tablettask", "hallonkräm", "jordgubbstopp", "lösgodis", "kex", "kaka", "kakor", "snacks", "popcorn", "micropop", "lakrits", "vingummi", "nötter"]),
+            ("Fruit & vegetables", ["Mango", "Mango med mörk cho", "Avocado", "Plommon", "Kruksallat", "Spenat", "Babyspenat", "rucola", "pumpa", "småcitrus", "satsumas", "lime", "banan", "paprika", "äpple", "discovery", "royal gala", "päron", "paraguayo", "watermelon", "vattenmelon", "melon honung", "tomat", "romantica", "gurka", "potatis", "morot", "morötter", "vitkål", "sallad", "lök", "avokado", "citron", "apelsin", "druv", "bär", "hallon", "broccoli", "blomkål", "zucchini", "champinjon", "svamp", "majskorn", "förkokt majs", "ingefära", "basilika", "persilja", "mynta"]),
+            ("Meat, fish & protein", ["Tryffelsalami", "Prosciutto", "Pepparsalami", "salami", "Tångcaviar röd", "fläsk", "pluma", "kotlett", "karré", "Karré Grillkryddad", "kyckling", "nötfärs", "köttfärs", "lax", "fisk", "korv", "bacon", "skinka", "kött", "tofu", "färs", "kalkon", "ryggbiff", "lövbiff", "falafel"]),
+            ("Dairy & eggs", ["Chee", "Grek", "Herrgård", "Chedd", "Gräddfil", "LF Matlagn grä 13%", "Oval Brie", "Mozzarella Mini", "mozzarella", "Eko Standardmjö 3%", "Protein Light Chee", "goudaost", "ost vitlök", "ost light", "feta", "halloumi", "grillost", "norrloumi", "manchego", "parmigiano", "chévre", "chevre", "emmentaler", "snackost", "tacoost", "färskost", "minifraiche", "mjölk", "yoghurt", "fil naturell", "grädde", "smör", "ost", "ägg", "kvarg", "crème fraiche", "creme fraiche", "keso", "margarin"]),
+            ("Bread & bakery", ["Småfranska slät", "Barkis", "levain", "crostini", "bröd", "husets vita", "tortilla", "baguette", "fralla", "knäckebröd", "pitabröd", "toast", "bulle", "burger bun", "croissant", "bakelse"]),
             ("Breakfast & cereal", ["granola", "müsli", "musli", "flingor", "cornflakes", "havregryn", "gröt", "frukost"]),
-            ("Drinks", ["max", "Ultra White", "Max 4-p", "juice", "saft", "läsk", "mineralvatten", "kolsyrat vatten", "energidryck", "kaffe", "te", "öl", "cider", "vin", "dryck", "must"]),
-            ("Pantry & cooking", ["Pommes chateau", "Manitoba Cream", "Lasagneplattor", "passerade tomater", "marm fikon/äpple", "jasminris", "majs extra crispy", "pasta", "ris", "mjöl", "matolja", "olivolja", "krossade tomater", "bönor", "linser", "sås", "sauce", "krydda", "buljong", "senap", "ketchup", "majonnäs", "tortillachips", "sylt", "honung", "konserv"]),
-            ("Bags", ["Sopsäck", "Papperskasse", "Plastkasse", "Plastkasse Maxi", "ICA Pappkasse 30L", "Presentpåse Botan"]),
-            ("Sauces", ["Chunky Salsa Mediu", "Bearnaise"]),
-            ("Spices", ["Taco kryddmix", "Vaniljsocker", "Strösocker"]),
-            ("Flowers & plants", ["ljung", "bukett"]),
+            ("Drinks", ["max", "Ultra White", "Max 4-p", "juice", "apelsinjuice", "saft", "läsk", "cola", "cola & hallon","fanta", "fanta hallon", "trocadero", "red bull", "mineralvatten", "kolsyrat vatten", "vatten", "energidryck", "kaffe", "intenzo", "barista", "te", "öl", "cider", "vin", "dryck", "pärondryck", "hallondryck", "fläder", "mangopassion", "MER Äpple", "MER Päron", "mer smak", "mer s.fri", "ice tea", "ultra", "reload", "cool blue", "creamy vanilla", "guanabana", "drakfrukt", "rhubarb", "must"]),
+            ("Ready meals", ["ostpa", "tacopaj", "skinkpaj", "köttfärspaj", "pizza", "sandwich"]),
+            ("Pantry & cooking", ["Pommes chateau", "Manitoba Cream", "Lasagneplattor", "passerade tomater", "marm fikon/äpple", "jasminris", "basmatiris", "majs extra crispy", "pasta", "spaghetti", "sedani", "vongoloni", "mezzi rigato", "ris", "mjöl", "bakpulver", "tårtbotten", "matolja", "olivolja", "grillolja", "krossade tomater", "bönor", "bönmix", "kikärtor", "linser", "sås", "sauce", "krydda", "buljong", "oxfond", "kycklingfond", "senap", "ketchup", "majonnäs", "dressing", "sambal", "tortillachips", "sylt", "honung", "konserv"]),
+            ("Bags", ["Sopsäck", "Papperskasse", "Plastkasse", "Plastkasse Maxi", "ICA Pappkasse 30L", "Presentpåse Botan", "miljökasse"]),
+            ("Sauces", ["Chunky Salsa Mediu", "Bearnaise", "vitlökssås", "hamburgerdress"]),
+            ("Spices", ["Taco kryddmix", "Vaniljsocker", "Strösocker", "citronpeppar"]),
+            ("Pets", ["kattströ", "hundbajspåsar", "gour gold"]),
+            ("Flowers & plants", ["ljung", "bukett", "blomjord"]),
             ("Clothing & accessories", ["keps"]),
-            ("Misc", ["Bestick", "lykta", "Skål", "gaspåfyllning", "Butangas 300ml", "EXCELLENCE FUSION", "Sifferljus 2", "Sifferljus 3", "Servett 20cm Botan", "Bakplåtspapper rul"])
+            ("Misc", ["Bestick", "lykta", "Skål", "gaspåfyllning", "Butangas 300ml", "EXCELLENCE FUSION", "Sifferljus 2", "Sifferljus 3", "Servett 20cm Botan", "Bakplåtspapper rul", "leksaker", "sugrör"])
         ];
         string? category = null;
         var longestMatch = 0;
@@ -173,8 +229,8 @@ public sealed class ReceiptParser
 
     private static bool MatchesKeyword(string text, string keyword)
     {
-        var needsWordStart = keyword is "ost" or "ris" or "max" or "vin" or "öl" or "te";
-        var needsWordEnd = keyword is "max" or "vin" or "öl" or "te";
+        var needsWordStart = keyword is "ost" or "ris" or "max" or "vin" or "öl" or "te" or "deo" or "color" or "cola" or "hallon";
+        var needsWordEnd = keyword is "max" or "vin" or "öl" or "te" or "deo" or "color" or "hallon";
         var start = 0;
         while (start < text.Length)
         {

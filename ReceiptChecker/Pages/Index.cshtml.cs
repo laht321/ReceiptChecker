@@ -109,9 +109,9 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             await LoadAsync(cancellationToken);
             return Page();
         }
-        if (Uploads.Count is < 1 or > 20 || Uploads.Sum(file => file.Length) > 50L * 1024 * 1024)
+        if (Uploads.Count is < 1 or > 100 || Uploads.Sum(file => file.Length) > 50L * 1024 * 1024)
         {
-            Errors.Add("Choose 1 to 20 PDF receipts, up to 10 MB each and 50 MB in total.");
+            Errors.Add("Choose 1 to 100 PDF receipts, up to 10 MB each and 50 MB in total.");
             await LoadAsync(cancellationToken);
             return Page();
         }

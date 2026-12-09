@@ -56,7 +56,9 @@ public sealed class ReceiptStore
         {
             var receipt = JsonSerializer.Deserialize<Receipt>(reader.GetString(0))
                 ?? throw new InvalidDataException("A stored receipt could not be read.");
-            receipts.Add(receipt);
+            // Saved receipts are refreshed on every load (recovered deposits, current categories);
+            // the stored JSON is left unchanged.
+            receipts.Add(ReceiptParser.RefreshSaved(receipt));
         }
         return receipts;
     }

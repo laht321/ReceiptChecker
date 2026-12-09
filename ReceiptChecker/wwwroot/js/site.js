@@ -9,8 +9,8 @@ if (receiptForm) {
     function validateFiles() {
         const files = Array.from(filesInput.files);
         let error = "";
-        if (files.length > 20 || files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024) {
-            error = "Choose at most 20 PDFs, up to 50 MB in total.";
+        if (files.length > 100 || files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024) {
+            error = "Choose at most 100 PDFs, up to 50 MB in total.";
         } else if (files.some(file => !file.name.toLowerCase().endsWith(".pdf") || file.size === 0 || file.size > 10 * 1024 * 1024)) {
             error = "Each file must be a non-empty PDF no larger than 10 MB.";
         }
