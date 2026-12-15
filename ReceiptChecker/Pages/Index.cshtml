@@ -148,13 +148,6 @@
                 </tbody></table></div>
             </details>
         }
-        @if (Model.UnknownDateCount > 0)
-        {
-            <p class="muted"><a href="@Url.Content("~/?period=unknown")">Visa @ReceiptCount(Model.UnknownDateCount) markerade som datum okänt</a>.</p>
-        }
-    </section>
-}
-
         else if (Model.SuggestedMonths.Count > 0)
         {
             var history = Model.SuggestedMonths.OrderBy(month => month.Month, StringComparer.Ordinal).ToList();
@@ -194,6 +187,13 @@
         <div class="section-heading">
             <div><span class="step">03 / ÖVERSIKT</span><h2 id="results-title">Dina utgifter, sammanställda</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "Alla sparade kvitton" : Model.Period == "unknown" ? "Kvitton utan känt datum" : $"Inköpsmånad: {Model.Period}")</p></div>
             <span class="badge @(Model.AllVerified ? "verified" : "review")">@(Model.AllVerified ? "Alla summor stämmer" : "Behöver granskas")</span>
+        @if (Model.UnknownDateCount > 0)
+        {
+            <p class="muted"><a href="@Url.Content("~/?period=unknown")">Visa @ReceiptCount(Model.UnknownDateCount) markerade som datum okänt</a>.</p>
+        }
+    </section>
+}
+
         </div>
         <div class="stats">
             <article class="stat featured"><span>Tolkade utgifter</span><strong>@Money(Model.ExtractedTotal)</strong><small>Varor + pant − rabatter</small></article>
