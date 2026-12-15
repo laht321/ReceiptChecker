@@ -38,7 +38,8 @@ if (receiptForm) {
     });
 }
 
-const chart = document.querySelector("[data-chart]");
+function initializeResults(root) {
+const chart = root.querySelector("[data-chart]");
 if (chart && chart.querySelector(".legend-chip")) {
     const money = new Intl.NumberFormat("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const percent = new Intl.NumberFormat("sv-SE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -55,8 +56,8 @@ if (chart && chart.querySelector(".legend-chip")) {
     const centerLabel = chart.querySelector("[data-center-label]");
     const centerAmount = chart.querySelector("[data-center-amount]");
     const centerDetail = chart.querySelector("[data-center-detail]");
-    const productRows = Array.from(document.querySelectorAll("[data-product-category]"));
-    const productStatus = document.querySelector("[data-product-filter-status]");
+    const productRows = Array.from(root.querySelectorAll("[data-product-category]"));
+    const productStatus = root.querySelector("[data-product-filter-status]");
     let total = 0;
 
     function showCenter(focused) {
@@ -129,7 +130,7 @@ if (chart && chart.querySelector(".legend-chip")) {
 
 // Kategorival sparas direkt när en ny kategori väljs; knappen Spara
 // finns kvar som reserv om JavaScript inte är tillgängligt.
-for (const form of document.querySelectorAll(".category-form")) {
+for (const form of root.querySelectorAll(".category-form")) {
     const select = form.querySelector(".category-select");
     const save = form.querySelector(".category-save");
     save.hidden = true;
@@ -140,12 +141,12 @@ for (const form of document.querySelectorAll(".category-form")) {
     });
 }
 
-const exportButton = document.getElementById("export-button");
-const exportData = document.getElementById("export-data");
+const exportButton = root.querySelector("#export-button");
+const exportData = root.querySelector("#export-data");
 if (exportButton && exportData) {
     exportButton.hidden = false;
     exportButton.addEventListener("click", () => {
-        const status = document.getElementById("export-status");
+        const status = root.querySelector("#export-status");
         try {
             const report = new Blob([exportData.value], { type: "application/json;charset=utf-8" });
             const url = URL.createObjectURL(report);
@@ -162,4 +163,70 @@ if (exportButton && exportData) {
             status.textContent = "Rapporten kunde inte skapas. Prova en annan webbläsare eller kontrollera webbläsarens konsol.";
         }
     });
+}
+}
+
+const periodResults = document.querySelector("[data-period-results]");
+if (periodResults) initializeResults(periodResults);
+
+const historyChart = document.querySelector(".history-chart");
+const periodSelect = document.getElementById("period");
+const periodStatus = document.querySelector("[data-period-status]");
+let periodRequest;
+
+async function loadPeriod(url, updateHistory = true) {
+    if (!periodResults) return;
+
+    const target = new URL(url, window.location.href);
+    periodRequest?.abort();
+    const controller = new AbortController();
+    periodRequest = controller;
+    periodResults.setAttribute("aria-busy", "true");
+    if (periodStatus) periodStatus.textContent = `Laddar sammanställningen för ${target.searchParams.get("period") || "hela perioden"}.`;
+
+    try {
+        const response = await fetch(target, {
+            signal: controller.signal,
+            headers: { "X-Requested-With": "XMLHttpRequest" }
+        });
+        if (!response.ok) throw new Error(`Period request failed with status ${response.status}`);
+
+        const documentText = await response.text();
+        const nextDocument = new DOMParser().parseFromString(documentText, "text/html");
+        const nextResults = nextDocument.querySelector("[data-period-results]");
+        if (!nextResults) throw new Error("Period response did not contain results.");
+
+        periodResults.replaceChildren(...Array.from(nextResults.childNodes, node => document.importNode(node, true)));
+        if (periodSelect) periodSelect.value = nextDocument.querySelector("#period")?.value ?? "";
+        const selectedMonth = target.searchParams.get("period");
+        for (const month of document.querySelectorAll("[data-history-month]")) {
+            const selected = month.dataset.historyMonth === selectedMonth;
+            month.classList.toggle("selected", selected);
+            month.setAttribute("aria-current", String(selected));
+        }
+        if (updateHistory) window.history.pushState({ period: selectedMonth }, "", target.pathname + target.search + target.hash);
+        if (periodStatus) periodStatus.textContent = `Visar sammanställningen för ${selectedMonth || "hela perioden"}.`;
+        initializeResults(periodResults);
+    } catch (error) {
+        if (error.name === "AbortError") return;
+        console.error("Kunde inte uppdatera periodvyn", error);
+        window.location.assign(target.href);
+    } finally {
+        if (periodRequest === controller) {
+            periodRequest = null;
+            periodResults.removeAttribute("aria-busy");
+        }
+    }
+}
+
+if (historyChart && periodResults) {
+    historyChart.addEventListener("click", event => {
+        const link = event.target instanceof Element ? event.target.closest("a[data-history-month]") : null;
+        if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
+        event.preventDefault();
+        const target = new URL(link.href, window.location.href);
+        if (target.pathname === window.location.pathname && target.search === window.location.search) return;
+        loadPeriod(target);
+    });
+    window.addEventListener("popstate", () => loadPeriod(window.location.href, false));
 }

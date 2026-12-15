@@ -91,6 +91,7 @@
             </select>
             <button type="submit">Visa</button>
         </form>
+        <span class="visually-hidden" data-period-status role="status" aria-live="polite"></span>
         @if (Model.Months.Count > 0)
         {
             var history = Model.Months.OrderBy(month => month.Month, StringComparer.Ordinal).ToList();
@@ -135,7 +136,7 @@
                         }
                     </svg>
                 </div>
-                <p id="history-note" class="muted">Kronor, inklusive pant och rabatter. Håll markören över eller fokusera en punkt för att se summan; klicka för att visa månaden. Streckade linjer markerar månader som saknar data, inte noll kronor. Historiken visas även när du filtrerar; ofullständiga uppladdningar kan ge lägre summor.</p>
+                <p id="history-note" class="muted">Kronor, inklusive pant och rabatter. Håll markören över eller fokusera en punkt för att se summan; klicka för att byta månad utan att ladda om sidan. Streckade linjer markerar månader som saknar data, inte noll kronor. Historiken visas även när du filtrerar; ofullständiga uppladdningar kan ge lägre summor.</p>
             </figure>
             <details class="history-details">
                 <summary>Månadssummor och antal kvitton</summary>
@@ -154,6 +155,7 @@
     </section>
 }
 
+<div data-period-results>
 @if (Model.Receipts.Count > 0)
 {
     <section class="results" aria-labelledby="results-title">
@@ -321,4 +323,5 @@ else
 {
     <section class="empty-state"><span class="step">MINDRE GISSNINGAR. BÄTTRE ÖVERSIKT.</span><h2>Få koll på vad kassen kostar.</h2><p>Se dina största inköp, upptäck utgiftsmönster och räkna med rabatterna.<br />Börja med att ladda upp ett ICA-kvitto ovan.</p></section>
 }
+</div>
 

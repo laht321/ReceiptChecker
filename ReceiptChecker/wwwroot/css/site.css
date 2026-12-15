@@ -53,6 +53,7 @@ button:disabled { opacity: .65; cursor: wait; }
 .history-month:hover .history-point, .history-month:focus .history-point, .history-month.selected .history-point { fill: var(--green); r: 5; }
 .history-amount { fill: var(--ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; }
 .history-month:hover .history-amount, .history-month:focus .history-amount, .history-month.selected .history-amount { opacity: 1; }
+[data-period-results][aria-busy="true"] { opacity: .55; pointer-events: none; }
 .history-label { fill: var(--muted); font-size: 11px; }
 .history-details summary { cursor: pointer; color: var(--green); font-size: 13px; }
 .empty-state { text-align: center; padding: 64px 10px; color: var(--muted); }
