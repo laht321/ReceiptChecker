@@ -10,7 +10,7 @@ Rekommenderad lösning är en virtuell maskin med Home Assistant OS på Proxmox.
 2. Öppna appbutiken under **Inställningar > Appar** (eller **Tillägg**) och välj **Sök efter uppdateringar** i menyn. Kvittokollen bör visas under **Lokala appar/tillägg**.
 3. Välj **Installera**. Den första byggningen hämtar .NET SDK-/runtime-avbildningar och NuGet-paket; internet behövs för installationen, inte för att behandla kvitton.
 4. Starta Kvittokollen, aktivera **Starta vid uppstart** och välj **Öppna webbgränssnitt**. Du kan även aktivera **Visa i sidomenyn**.
-5. Ladda upp kvitton. Ett kvitto från oktober som laddas upp i november räknas till oktober, utifrån datumet som läses från kvittot.
+5. Ladda upp kvitton. Granska datumförslaget för varje kvitto och bekräfta eller rätta det mot originalet. Bara bekräftade datum räknas i månadssummorna.
 
 Arkitekturer som stöds: amd64 (vanligt i Proxmox-VM) och aarch64. Paketet är markerat som experimentellt tills det har testats i en riktig Home Assistant-installation.
 
@@ -29,6 +29,7 @@ PDF-filer behandlas lokalt och sparas inte. Tolkade kvittouppgifter sparas tills
 ## Uppdatering och felsökning
 
 - När du har uppdaterat källfilerna använder du appens åtgärd **Bygg om** och startar om. Håll versionen i `config.yaml` synkroniserad med den paketerade utgåvan.
+- Efter uppdatering till datumgranskningen visas tidigare sparade kvitton som ogranskade. Granska datumen i appen; de börjar räknas i månadssummorna när du bekräftat eller rättat dem.
 - Om installationen misslyckas granskar du byggloggen. Home Assistant-värden behöver nätverksåtkomst och tillräckligt med diskutrymme för .NET-byggavbildningen.
 - Om ingress visar ett fel om otillgänglig server kontrollerar du att appen startat och granskar loggarna. Exponera inte containerporten för att kringgå ingressinloggningen.
 - För mycket stora uppladdningar måste även eventuella proxyservrar framför Home Assistant tillåta förfrågningar på upp till 51 MB.

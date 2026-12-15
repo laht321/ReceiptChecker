@@ -24,6 +24,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
     public List<string> Errors { get; } = [];
     public List<(string Month, int Count, decimal Amount)> Months { get; } = [];
     public int UnknownDateCount { get; private set; }
+    public int DateReviewCount { get; private set; }
     public int SavedCount { get; private set; }
     public bool ImportAttempted { get; private set; }
     public int StoredCount { get; private set; }
@@ -84,13 +85,14 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         var all = await store.GetAllAsync(cancellationToken);
         CategoryOverrides = await store.GetCategoryOverridesAsync(cancellationToken);
         StoredCount = all.Count;
-        UnknownDateCount = all.Count(receipt => !receipt.Date.HasValue);
-        Months.AddRange(all.Where(receipt => receipt.Date.HasValue)
-            .GroupBy(receipt => receipt.Date!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture))
+        DateReviewCount = all.Count(receipt => !receipt.DateReviewed);
+        UnknownDateCount = all.Count(receipt => receipt.DateReviewed && receipt.DateConfirmedUnknown);
+        Months.AddRange(all.Where(receipt => receipt.EffectiveDate.HasValue)
+            .GroupBy(receipt => receipt.EffectiveDate!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture))
             .Select(group => (Month: group.Key, Count: group.Count(), Amount: group.Sum(receipt => receipt.ItemTotal)))
             .OrderByDescending(group => group.Month));
 
-        if (!string.IsNullOrEmpty(Period) && Period != "unknown" &&
+        if (!string.IsNullOrEmpty(Period) && Period is not ("unknown" or "needs-review") &&
             !DateOnly.TryParseExact(Period + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         {
             Errors.Add("Ogiltig månad har valts. Visar alla kvitton.");
@@ -99,8 +101,41 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         }
 
         Receipts.AddRange(all.Where(receipt => string.IsNullOrEmpty(Period) ||
-            (Period == "unknown" ? !receipt.Date.HasValue : receipt.Date?.ToString("yyyy-MM", CultureInfo.InvariantCulture) == Period))
-            .OrderByDescending(receipt => receipt.Date));
+            (Period == "needs-review" ? !receipt.DateReviewed :
+                Period == "unknown" ? receipt.DateReviewed && receipt.DateConfirmedUnknown :
+                receipt.EffectiveDate?.ToString("yyyy-MM", CultureInfo.InvariantCulture) == Period))
+            .OrderByDescending(receipt => receipt.EffectiveDate ?? receipt.Date));
+    }
+
+    public async Task<IActionResult> OnPostReviewDateAsync(string? receiptHash, string? date, bool dateUnknown, CancellationToken cancellationToken)
+    {
+        if (receiptHash is null || receiptHash.Length != 64 || !receiptHash.All(Uri.IsHexDigit))
+        {
+            Errors.Add("Kvittoidentifieraren är ogiltig. Ladda om sidan och försök igen.");
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+
+        DateOnly? correctedDate = null;
+        if (!dateUnknown)
+        {
+            if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedDate))
+            {
+                Errors.Add("Välj ett datum på kvittot eller markera att datum saknas.");
+                await LoadAsync(cancellationToken);
+                return Page();
+            }
+            correctedDate = parsedDate;
+        }
+
+        if (!await store.SetReceiptDateReviewAsync(receiptHash, correctedDate, dateUnknown, cancellationToken))
+        {
+            Errors.Add("Kvitto kunde inte hittas. Ladda om sidan och försök igen.");
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+
+        return RedirectToPage(null, null, string.IsNullOrEmpty(Period) ? null : new { period = Period });
     }
 
     /// <summary>

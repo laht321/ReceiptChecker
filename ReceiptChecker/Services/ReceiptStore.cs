@@ -55,18 +55,53 @@ public sealed class ReceiptStore
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT ReceiptJson FROM Receipts;";
+        command.CommandText = "SELECT PdfHash, ReceiptJson FROM Receipts;";
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         var receipts = new List<Receipt>();
         while (await reader.ReadAsync(cancellationToken))
         {
-            var receipt = JsonSerializer.Deserialize<Receipt>(reader.GetString(0))
+            var receipt = JsonSerializer.Deserialize<Receipt>(reader.GetString(1))
                 ?? throw new InvalidDataException("Ett sparat kvitto kunde inte läsas.");
             // Sparade kvitton uppdateras vid varje inläsning (återställd pant, aktuella kategorier,
             // användarval); den lagrade JSON-datan lämnas oförändrad.
-            receipts.Add(ReceiptParser.RefreshSaved(receipt, overrides));
+            receipts.Add(ReceiptParser.RefreshSaved(receipt, overrides) with { ReceiptHash = reader.GetString(0) });
         }
         return receipts;
+    }
+
+    public async Task<bool> SetReceiptDateReviewAsync(string receiptHash, DateOnly? correctedDate, bool confirmedUnknown, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        string receiptJson;
+        await using (var readCommand = connection.CreateCommand())
+        {
+            readCommand.Transaction = (SqliteTransaction)transaction;
+            readCommand.CommandText = "SELECT ReceiptJson FROM Receipts WHERE PdfHash = $hash;";
+            readCommand.Parameters.AddWithValue("$hash", receiptHash);
+            var result = await readCommand.ExecuteScalarAsync(cancellationToken);
+            if (result is not string json) return false;
+            receiptJson = json;
+        }
+
+        var receipt = JsonSerializer.Deserialize<Receipt>(receiptJson)
+            ?? throw new InvalidDataException("Ett sparat kvitto kunde inte läsas.");
+        var updatedJson = JsonSerializer.Serialize(receipt with
+        {
+            CorrectedDate = correctedDate,
+            DateReviewed = true,
+            DateConfirmedUnknown = confirmedUnknown
+        });
+
+        await using var updateCommand = connection.CreateCommand();
+        updateCommand.Transaction = (SqliteTransaction)transaction;
+        updateCommand.CommandText = "UPDATE Receipts SET ReceiptJson = $receipt WHERE PdfHash = $hash;";
+        updateCommand.Parameters.AddWithValue("$receipt", updatedJson);
+        updateCommand.Parameters.AddWithValue("$hash", receiptHash);
+        var updated = await updateCommand.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return updated == 1;
     }
 
     /// <summary>Kategorier som användaren valt, kopplade till produktens exakta tryckta namn.</summary>

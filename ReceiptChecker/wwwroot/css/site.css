@@ -32,6 +32,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .muted { color: var(--muted); font-size: 13px; margin-top: 10px; }
 .privacy-note { grid-column: 1 / -1; margin: 0; font-size: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
 .import-status { background: #e0eddf; color: var(--ink); }
+.date-review-notice { background: #fff7e5; color: #59451d; border: 1px solid #eddfbd; }
+.date-review-notice a { font-weight: 700; }
 .monthly-panel { margin-top: 22px; }
 .period-form { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 16px 0; }
 .period-form label { font-weight: 600; }
@@ -130,6 +132,12 @@ td { padding: 12px 8px; border-bottom: 1px solid #edf0ed; }
 .receipt summary strong { display: block; font-size: 15px; }
 .receipt summary small { display: block; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
 .receipt summary .badge { margin-left: 8px; }
+.date-review-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 14px; margin: 14px 0; background: #f8faf8; border: 1px solid var(--line); border-radius: 10px; }
+.date-input-label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; }
+.date-input-label input { min-height: 38px; padding: 6px 9px; color: var(--ink); background: white; border: 1px solid #cbd6cd; border-radius: 6px; }
+.date-unknown-label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; }
+.date-review-form button { padding: 9px 13px; font-size: 13px; }
+.date-review-form small { flex-basis: 100%; margin: 0; }
 .site-footer { display: flex; justify-content: space-between; gap: 20px; padding-top: 22px; padding-bottom: 22px; margin-top: 32px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .privacy-page { max-width: 850px; margin: 34px auto; }
 .privacy-page h1 { font-size: 34px; }

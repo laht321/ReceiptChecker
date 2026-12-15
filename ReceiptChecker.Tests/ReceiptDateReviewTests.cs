@@ -1,0 +1,123 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+using ReceiptChecker.Models;
+using ReceiptChecker.Pages;
+using ReceiptChecker.Services;
+
+namespace ReceiptChecker.Tests;
+
+public sealed class ReceiptDateReviewTests : IAsyncLifetime
+{
+    private readonly string databaseDirectory = Path.Combine(Path.GetTempPath(), "ReceiptChecker.Tests", Guid.NewGuid().ToString("N"));
+    private ReceiptStore store = null!;
+
+    public async Task InitializeAsync()
+    {
+        Directory.CreateDirectory(databaseDirectory);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReceiptDatabasePath"] = Path.Combine(databaseDirectory, "receipts.db")
+            })
+            .Build();
+        store = new ReceiptStore(configuration);
+        await store.InitializeAsync();
+    }
+
+    public Task DisposeAsync()
+    {
+        using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = Path.Combine(databaseDirectory, "receipts.db")
+        }.ToString());
+        SqliteConnection.ClearPool(connection);
+        Directory.Delete(databaseDirectory, recursive: true);
+        return Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task SetReceiptDateReviewAsync_CorrectedDatePreservesExtractedDate()
+    {
+        var receiptHash = new string('a', 64);
+        var extractedDate = new DateOnly(2024, 1, 10);
+        var correctedDate = new DateOnly(2024, 1, 12);
+        await store.AddAsync(receiptHash, CreateReceipt("Milk", extractedDate, 10m), CancellationToken.None);
+
+        var updated = await store.SetReceiptDateReviewAsync(receiptHash, correctedDate, confirmedUnknown: false, CancellationToken.None);
+        var savedReceipt = Assert.Single(await store.GetAllAsync(CancellationToken.None));
+
+        Assert.True(updated);
+        Assert.Equal(extractedDate, savedReceipt.Date);
+        Assert.Equal(correctedDate, savedReceipt.CorrectedDate);
+        Assert.True(savedReceipt.DateReviewed);
+        Assert.False(savedReceipt.DateConfirmedUnknown);
+        Assert.Equal(correctedDate, savedReceipt.EffectiveDate);
+    }
+
+    [Fact]
+    public async Task SetReceiptDateReviewAsync_MarkingUnknownExcludesDateAndClearsCorrection()
+    {
+        var receiptHash = new string('b', 64);
+        var extractedDate = new DateOnly(2024, 1, 10);
+        await store.AddAsync(receiptHash, CreateReceipt("Milk", extractedDate, 10m), CancellationToken.None);
+        await store.SetReceiptDateReviewAsync(receiptHash, new DateOnly(2024, 1, 12), confirmedUnknown: false, CancellationToken.None);
+
+        var updated = await store.SetReceiptDateReviewAsync(receiptHash, correctedDate: null, confirmedUnknown: true, CancellationToken.None);
+        var savedReceipt = Assert.Single(await store.GetAllAsync(CancellationToken.None));
+
+        Assert.True(updated);
+        Assert.Equal(extractedDate, savedReceipt.Date);
+        Assert.Null(savedReceipt.CorrectedDate);
+        Assert.True(savedReceipt.DateReviewed);
+        Assert.True(savedReceipt.DateConfirmedUnknown);
+        Assert.Null(savedReceipt.EffectiveDate);
+    }
+
+    [Fact]
+    public async Task MonthlySummary_UsesOnlyReviewedKnownDatesAndFiltersReviewStates()
+    {
+        var unreviewed = CreateReceipt("Unreviewed", new DateOnly(2024, 1, 3), 10m);
+        var confirmed = CreateReceipt("Confirmed", new DateOnly(2024, 1, 5), 20m) with { DateReviewed = true };
+        var corrected = CreateReceipt("Corrected", new DateOnly(2024, 1, 31), 30m) with
+        {
+            CorrectedDate = new DateOnly(2024, 2, 1),
+            DateReviewed = true
+        };
+        var unknown = CreateReceipt("Unknown", new DateOnly(2024, 1, 20), 40m) with
+        {
+            DateReviewed = true,
+            DateConfirmedUnknown = true
+        };
+        await store.AddAsync(new string('c', 64), unreviewed, CancellationToken.None);
+        await store.AddAsync(new string('d', 64), confirmed, CancellationToken.None);
+        await store.AddAsync(new string('e', 64), corrected, CancellationToken.None);
+        await store.AddAsync(new string('f', 64), unknown, CancellationToken.None);
+
+        var model = CreateIndexModel();
+        await model.OnGetAsync(CancellationToken.None);
+
+        var january = Assert.Single(model.Months.Where(month => month.Month == "2024-01"));
+        var february = Assert.Single(model.Months.Where(month => month.Month == "2024-02"));
+        Assert.Equal(20m, january.Amount);
+        Assert.Equal(30m, february.Amount);
+        Assert.Equal(1, model.DateReviewCount);
+        Assert.Equal(1, model.UnknownDateCount);
+
+        var reviewModel = CreateIndexModel();
+        reviewModel.Period = "needs-review";
+        await reviewModel.OnGetAsync(CancellationToken.None);
+        Assert.Equal("Unreviewed", Assert.Single(reviewModel.Receipts).Store);
+
+        var unknownModel = CreateIndexModel();
+        unknownModel.Period = "unknown";
+        await unknownModel.OnGetAsync(CancellationToken.None);
+        Assert.Equal("Unknown", Assert.Single(unknownModel.Receipts).Store);
+    }
+
+    private IndexModel CreateIndexModel() => new(new ReceiptParser(), store, NullLogger<IndexModel>.Instance);
+
+    private static Receipt CreateReceipt(string storeName, DateOnly? date, decimal amount) =>
+        new("receipt.pdf", storeName, date, amount,
+            [new ReceiptItem("Item", null, 1, "st", amount, "Other / review")], []);
+}
