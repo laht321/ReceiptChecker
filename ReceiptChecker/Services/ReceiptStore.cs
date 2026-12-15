@@ -12,6 +12,7 @@ public sealed class ReceiptStore
     {
         var path = configuration["ReceiptDatabasePath"];
         if (string.IsNullOrWhiteSpace(path))
+            // Behåll den befintliga sökvägen så att tidigare sparade kvitton fortsätter vara tillgängliga.
             path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ReceiptChecker", "receipts.db");
 
         path = Path.GetFullPath(path);
@@ -60,15 +61,15 @@ public sealed class ReceiptStore
         while (await reader.ReadAsync(cancellationToken))
         {
             var receipt = JsonSerializer.Deserialize<Receipt>(reader.GetString(0))
-                ?? throw new InvalidDataException("A stored receipt could not be read.");
-            // Saved receipts are refreshed on every load (recovered deposits, current categories,
-            // user overrides); the stored JSON is left unchanged.
+                ?? throw new InvalidDataException("Ett sparat kvitto kunde inte läsas.");
+            // Sparade kvitton uppdateras vid varje inläsning (återställd pant, aktuella kategorier,
+            // användarval); den lagrade JSON-datan lämnas oförändrad.
             receipts.Add(ReceiptParser.RefreshSaved(receipt, overrides));
         }
         return receipts;
     }
 
-    /// <summary>Categories chosen by the user, keyed by the exact printed product name.</summary>
+    /// <summary>Kategorier som användaren valt, kopplade till produktens exakta tryckta namn.</summary>
     public async Task<Dictionary<string, string>> GetCategoryOverridesAsync(CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection(connectionString);
@@ -82,7 +83,7 @@ public sealed class ReceiptStore
         return overrides;
     }
 
-    /// <summary>Saves a category for a product name, or removes the override when category is null.</summary>
+    /// <summary>Sparar en kategori för ett produktnamn eller tar bort valet om kategorin är null.</summary>
     public async Task SetCategoryOverrideAsync(string productName, string? category, CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection(connectionString);

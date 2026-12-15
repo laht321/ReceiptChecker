@@ -1,86 +1,86 @@
-# ReceiptChecker
+# Kvittokollen
 
-An ASP.NET Core 8 Razor Pages application for understanding supermarket spending from ICA receipt PDFs downloaded from Kivra.
+En ASP.NET Core 8-applikation med Razor Pages som hjälper dig att förstå matutgifterna utifrån ICA-kvitton i PDF-format från Kivra.
 
-## Run
+## Kör programmet
 
-With the .NET 8 SDK or a compatible later SDK installed:
+Installera .NET 8 SDK eller en kompatibel senare version:
 
 ```powershell
 dotnet run --project .\ReceiptChecker\ReceiptChecker.csproj --launch-profile https
 ```
 
-Open the localhost URL printed by the application. Select one or multiple PDFs and choose **Analyze receipts**. Parsed results are saved between visits. Use the monthly selector or a month link to filter the overview, categories, products, receipt details and export.
+Öppna localhost-adressen som programmet skriver ut. Välj en eller flera PDF-filer och klicka på **Analysera kvitton**. Tolkade uppgifter sparas mellan besöken. Filtrera översikten, kategorierna, produkterna, kvittodetaljerna och exporten med månadslistan eller en månadslänk.
 
-## Features
+## Funktioner
 
-- Accepts 1–100 PDFs per batch, up to 10 MB per PDF and 50 MB total (hosting servers may impose a lower request limit).
-- Extracts products, article numbers, printed quantities, final line amounts, separate discounts and deposits.
-- Shows extracted spending, receipt payments, discounts, average receipt, estimated categories, product rankings and receipt details in SEK.
-- Shows a compact monthly spending line chart from saved receipt dates. Hover or focus a point to see its amount; click to open that month's breakdown. The graph retains the complete history and highlights the selected month. Negative totals fall below zero; dashed lines indicate gaps with missing months, not zero spending. Exact totals and receipt counts are available below the graph. It works without JavaScript and scrolls horizontally on small screens.
-- Shows a compact category donut chart with a color-matched legend, amounts and rounded percentages. Click legend entries to hide or show categories (shares recalculate), click a slice to focus on one category, or use **Show all** / **Hide all**. The product list is filtered to match. Shares use positive category totals, including deposits; discounts and zero/negative categories are listed below the chart instead. The chart renders without JavaScript (filtering requires it) and uses no external chart services.
-- Downloads an aggregated JSON results report for category review. Select **Download JSON report** after analyzing, review the file, then attach it in chat. The report lists all extracted items, with `Other / review` items first, article numbers, per-unit quantities, receipt counts, spending, categories and summary totals. Discounts and deposits remain separate. It includes counts of import failures and receipt warnings, but not their text.
-- The report excludes receipt filenames, store names, dates and payment details; purchase names and spending are still sensitive. Downloading requires JavaScript, saves a local file, and does not send anything to a third party automatically.
-- Lets you change a product's category from the product list. The choice is saved in the database for that exact printed product name, overrides the keyword rules, and applies to all saved and future receipts. Choose **Reset to automatic** to remove it. Differently printed names (for example truncated variants) need their own choice.
-- Saves parsed results in a local SQLite database and skips byte-identical PDFs across uploads to avoid double-counting. Different PDFs representing the same purchase are not automatically detected.
-- Groups spending by the date extracted from each receipt, not the upload date. The parser takes the first valid `yyyy-MM-dd` date it finds, which is not guaranteed to be the purchase date; check it against the original. Receipts with unknown dates remain in all-time results and can be reviewed separately; they are not included in monthly totals.
-- Compares extracted amounts against the printed payment total and surfaces unread rows, missing totals and discrepancies. A matching total verifies arithmetic only, not product interpretation or categories.
-- Handles failed files individually so valid receipts in the same batch can still be analyzed.
+- Tar emot 1–100 PDF-filer per uppladdning, högst 10 MB per fil och 50 MB totalt (servern kan ha en lägre gräns).
+- Läser produkter, artikelnummer, tryckta mängder, radbelopp, separata rabatter och pant.
+- Visar tolkade utgifter, betalda kvittosummor, rabatter, genomsnitt per kvitto, uppskattade kategorier, produktlistor och kvittodetaljer i kronor.
+- Visar ett kompakt linjediagram över månadsutgifter från sparade kvittodatum. Håll markören över eller fokusera en punkt för att se beloppet; klicka för att öppna månadens sammanställning. Diagrammet visar hela historiken och markerar den valda månaden. Negativa summor visas under noll; streckade linjer markerar månader som saknar data, inte månader med noll kronor. Exakta summor och antal kvitton finns under diagrammet. Det fungerar utan JavaScript och kan rullas i sidled på små skärmar.
+- Visar ett kompakt ringdiagram med färgförklaringar, belopp och avrundade procentsatser per kategori. Klicka på en kategori för att visa eller dölja den (andelarna räknas om), klicka på en tårtbit för att fokusera på en kategori eller använd **Visa alla** / **Dölj alla**. Produktlistan filtreras på motsvarande sätt. Andelarna beräknas av positiva kategorisummor inklusive pant; rabatter och kategorier med noll eller negativ summa visas under diagrammet. Diagrammet visas utan JavaScript (filtrering kräver JavaScript) och använder inga externa diagramtjänster.
+- Laddar ner en sammanställd JSON-rapport för kategorigranskning. Klicka på **Ladda ner JSON-rapport** efter analysen, granska filen och bifoga den sedan i en chatt. Rapporten innehåller alla tolkade varor, med **Övrigt / granska** först, artikelnummer, mängder per enhet, antal kvitton, belopp, kategorier och summeringar. Rabatter och pant hålls åtskilda. Rapporten räknar misslyckade importer och kvittovarningar, men innehåller inte varningstexterna.
+- Rapporten innehåller inte kvittofilnamn, butiksnamn, datum eller betalningsuppgifter, men produktnamn och belopp kan ändå vara känsliga. Nedladdningen kräver JavaScript, sparas lokalt och skickas inte automatiskt till någon annan.
+- Låter dig ändra en produkts kategori från produktlistan. Valet sparas i databasen för exakt det tryckta produktnamnet, ersätter nyckelordsreglerna och gäller alla sparade och framtida kvitton. Välj **Återställ automatisk kategori** för att ta bort valet. Namn som skrivs olika (till exempel förkortade varianter) behöver egna val.
+- Sparar tolkade uppgifter i en lokal SQLite-databas och hoppar över identiska PDF-filer för att undvika dubbelräkning. Olika PDF-filer för samma köp identifieras inte automatiskt.
+- Grupperar utgifter efter datumet som läses från kvittot, inte uppladdningsdatumet. Tolken använder det första giltiga datumet i formatet `yyyy-MM-dd`, vilket inte alltid är inköpsdatumet; kontrollera mot originalet. Kvitton utan känt datum visas i totalsumman för hela perioden och kan granskas separat, men ingår inte i månadssummorna.
+- Jämför tolkade belopp med den tryckta betalsumman och visar olästa rader, saknade summor och avvikelser. En summa som stämmer verifierar bara beräkningen, inte tolkningen av produkter eller kategorier.
+- Hanterar fel för varje fil separat så att giltiga kvitton i samma uppladdning ändå kan analyseras.
 
-## Supported layout and limitations
+## Kvittoformat och begränsningar
 
-The parser was verified against a two-page Maxi ICA Stormarknad Sundsvall Kivra receipt with the headings `Beskrivning Artikelnummer Pris Mängd Summa(SEK)`, a `Betalat` total, separate discount lines and a `Pant` deposit line. It reads embedded PDF text using PdfPig and reconstructs rows from their coordinates. It does not use OCR, an external AI service, or external receipt-processing APIs. Scanned receipts, encrypted PDFs and other table layouts may be rejected or need additional support.
+Tolken har verifierats mot ett tvåsidigt Kivra-kvitto från Maxi ICA Stormarknad Sundsvall med rubrikerna `Beskrivning Artikelnummer Pris Mängd Summa(SEK)`, en totalsumma märkt `Betalat`, separata rabattrader och en pantrad. Den läser inbäddad PDF-text med PdfPig och bygger upp rader från deras koordinater. Den använder inte OCR, extern AI eller externa kvittotjänster. Skannade kvitton, krypterade PDF-filer och andra tabellformat kan avvisas eller kräva mer stöd.
 
-Final printed line amounts are authoritative: multiplying the displayed unit price and quantity can differ from the actual receipt line amount. Discounts remain a separate negative category rather than being guessed onto individual products. Product grouping uses identical printed names. Categories cover common Swedish grocery, household, personal-care, and baby-product terms; an immediately following bottle-deposit line with a matching quantity can identify an otherwise unclear drink. Keyword matching is case-insensitive and generally matches substrings; `ost` and `ris` must start a word, while `max`, `vin`, `öl` and `te` must be whole words to prevent accidental matches inside other words. When multiple keywords match, the longest wins; equally long matches use the category listed first in `ReceiptParser.cs`. Category rules are re-applied whenever saved receipts are loaded, so changing them also updates previously imported receipts; the stored data itself is not rewritten. Deposit rows marked with `*` (such as `*Pant 2,00 4 8,00`) are read as deposits; receipts saved before this was supported recover them from their stored warnings when loaded. Category matches are still estimates, and unsupported or ambiguous products remain **Other / review**.
+Tryckta radbelopp är avgörande: pris per enhet multiplicerat med mängden kan skilja sig från kvittots radbelopp. Rabatter ligger kvar som en separat negativ kategori i stället för att fördelas på enskilda varor. Produkter grupperas när deras tryckta namn är identiska. Kategorierna omfattar vanliga svenska matvaror samt hushålls-, hygien- och barnprodukter; en pantrad direkt efter en okänd vara med motsvarande mängd kan identifiera den som en dryck. Nyckelord matchas utan hänsyn till versaler och gemener och oftast som delsträngar. `ost` och `ris` måste stå i början av ett ord, medan `max`, `vin`, `öl` och `te` måste vara hela ord för att undvika oavsiktliga träffar. Om flera nyckelord matchar vinner det längsta; vid lika längd används kategorin som står först i `ReceiptParser.cs`. Kategorireglerna tillämpas på nytt när sparade kvitton läses in, så ändringar uppdaterar även tidigare importerade kvitton utan att den lagrade datan skrivs om. Pantrader markerade med `*` (till exempel `*Pant 2,00 4 8,00`) läses som pant; äldre sparade kvitton kan återställa sådana rader från sina varningar. Kategorierna är uppskattningar och varor som inte känns igen eller är svårtolkade hamnar under **Övrigt / granska**.
 
-## Privacy
+## Integritet
 
-Uploaded receipts are processed on the application server, not sent to third-party services. Parsed receipts (including filenames, store, date, purchases, amounts and warnings), PDF hashes and your category choices (product names and categories) are stored in SQLite; original PDFs are not stored. The framework may temporarily buffer multipart uploads on disk until the request ends. Error logging records failure types, not filenames or receipt contents. The results page requests `no-store` caching. See the in-app Privacy page for details.
+Uppladdade kvitton behandlas på programservern och skickas inte till tredjepartstjänster. Tolkade kvitton (inklusive filnamn, butik, datum, inköp, belopp och varningar), PDF-kontrollsummor och dina kategorival (produktnamn och kategorier) sparas i SQLite; originalfilerna sparas inte. Ramverket kan tillfälligt lagra uppladdningar på disk medan en begäran behandlas. Felloggar innehåller feltyper, inte filnamn eller kvittoinnehåll. Resultatsidan använder cacheinställningen `no-store`. Läs mer på programmets integritetssida.
 
-By default, the database is `%LOCALAPPDATA%\ReceiptChecker\receipts.db` on Windows (the application server's local application data directory). Set `ReceiptDatabasePath` via configuration or the environment to use a different absolute path. Back up the database while the application is stopped. To remove all saved data, stop the application and delete the database and any SQLite journal files alongside it; there is currently no in-app deletion. Protect backups as they contain personal purchase information.
+Som standard ligger databasen i `%LOCALAPPDATA%\ReceiptChecker\receipts.db` på Windows (serverns lokala programdatamapp). Den befintliga sökvägen behålls för att kunna fortsätta använda sparade kvitton efter namnbytet. Ange `ReceiptDatabasePath` i konfigurationen eller som miljövariabel för att använda en annan absolut sökväg. Säkerhetskopiera databasen när programmet är stoppat. Ta bort all sparad data genom att stoppa programmet och radera databasen samt eventuella SQLite-journalfiler bredvid den; det finns ännu ingen funktion för att radera data i appen. Skydda säkerhetskopior eftersom de innehåller privata inköpsuppgifter.
 
-Run on a trusted local machine for personal use. There are no user accounts or access controls, and the application is not intended for public hosting without additional deployment controls.
+Kör programmet på en betrodd lokal dator för personligt bruk. Det finns inga användarkonton eller åtkomstkontroller, och programmet är inte avsett att exponeras offentligt utan ytterligare skydd.
 
-## Host on Proxmox / Home Assistant
+## Kör på Proxmox / Home Assistant
 
-**Recommended:** run Home Assistant OS in a Proxmox VM and install ReceiptChecker as a local app/add-on. It opens inside Home Assistant, uses Home Assistant's login, and keeps the database in the app's persistent `/data` directory. See [Home Assistant installation instructions](DOCS.md). Home Assistant Container/Core has no add-on store; use Docker instead.
+**Rekommenderat:** kör Home Assistant OS i en Proxmox-VM och installera Kvittokollen som en lokal app. Den öppnas i Home Assistant, använder Home Assistants inloggning och sparar databasen i appens beständiga `/data`-katalog. Se [installationsanvisningarna för Home Assistant](DOCS.md). Home Assistant Container/Core har ingen appbutik; använd Docker i stället.
 
-### Standalone Docker
+### Fristående Docker
 
-Use a Linux VM with Docker Engine and the Compose plugin on Proxmox, or an existing Docker host. A VM is simpler than nested Docker in an LXC. Do not install this directly on the Proxmox host or inside Home Assistant OS.
+Använd en Linux-VM med Docker Engine och Compose-plugin på Proxmox eller en befintlig Docker-värd. En VM är enklare än nästlad Docker i en LXC. Installera inte detta direkt på Proxmox-värden eller inuti Home Assistant OS.
 
-Copy the source and container files to your Docker host, then run from the project root:
+Kopiera källkoden och containerfilerna till Docker-värden och kör följande kommandon från projektets rot:
 
 ```sh
 docker compose up -d --build
 docker compose logs -f receiptchecker
 ```
 
-The default port binding is **localhost only** (`127.0.0.1:8099`) because the standalone app has no login. Use an authenticated HTTPS reverse proxy on the same host, or an SSH tunnel from your computer:
+Standardporten är bunden **endast till localhost** (`127.0.0.1:8099`) eftersom den fristående appen saknar inloggning. Använd en autentiserad HTTPS-proxy på samma värd eller en SSH-tunnel från din dator:
 
 ```sh
-ssh -L 8099:127.0.0.1:8099 your-user@your-docker-host
+ssh -L 8099:127.0.0.1:8099 ditt-användarnamn@din-docker-värd
 ```
 
-Then open `http://localhost:8099`. Do not expose port 8099 publicly. A standalone deployment is not protected by Home Assistant merely because it runs on the same Proxmox server.
+Öppna sedan `http://localhost:8099`. Exponera inte port 8099 offentligt. En fristående installation skyddas inte av Home Assistant bara för att den körs på samma Proxmox-server.
 
-SQLite and antiforgery keys are stored in the named `receiptchecker-data` volume at `/data`. `docker compose down` retains it; **`docker compose down -v` deletes it**. For an existing database, stop the app and copy `receipts.db` into that volume before starting again, or re-upload your PDFs. Back up the volume with the app stopped.
+SQLite-databasen och antiförfalskningsnycklarna sparas i Compose-volymen `receiptchecker-data` under `/data`. Det äldre volymnamnet behålls för befintliga installationer. `docker compose down` behåller volymen; **`docker compose down -v` tar bort den**. Om du redan har en databas stoppar du appen och kopierar `receipts.db` till volymen innan du startar igen, eller laddar upp PDF-filerna på nytt. Säkerhetskopiera volymen när appen är stoppad.
 
-To update, copy the new source and run `docker compose up -d --build` again. Container images use .NET 8 Debian runtime/SDK images; amd64 and aarch64 are supported. The container does not require privileged access or Home Assistant API credentials.
+Uppdatera genom att kopiera den nya källkoden och köra `docker compose up -d --build` igen. Containeravbildningarna använder .NET 8 för Debian; amd64 och aarch64 stöds. Containern kräver varken privilegierad åtkomst eller autentiseringsuppgifter för Home Assistant API.
 
-### Hosting configuration
+### Konfiguration för drift
 
-- `ReceiptDatabasePath`: database file location; containers use `/data/receipts.db`.
-- `DataProtectionPath`: persistent antiforgery key directory; containers use `/data/keys`. These keys are not encrypted at rest; protect the volume and backups.
-- `HttpsRedirectionEnabled`: defaults to `true`; containers set `false` because TLS is handled by Home Assistant or your external proxy.
-- `HomeAssistantIngress`: defaults to `false`; the Home Assistant package sets `true`, accepts only the Supervisor at `172.30.32.2`, and uses `X-Ingress-Path` for correct asset URLs, links and forms. Do not enable it for standalone Docker.
+- `ReceiptDatabasePath`: databasens sökväg; containrar använder `/data/receipts.db`.
+- `DataProtectionPath`: katalog för beständiga antiförfalskningsnycklar; containrar använder `/data/keys`. Nycklarna krypteras inte i vila; skydda volymen och säkerhetskopiorna.
+- `HttpsRedirectionEnabled`: standardvärdet är `true`; containrar anger `false` eftersom Home Assistant eller en extern proxy hanterar TLS.
+- `HomeAssistantIngress`: standardvärdet är `false`; Home Assistant-paketet anger `true`, accepterar endast Supervisor på `172.30.32.2` och använder `X-Ingress-Path` för korrekta adresser till resurser, länkar och formulär. Aktivera inte detta för fristående Docker.
 
-The Home Assistant package is experimental until its container build and installation are verified on your server. Source builds and local ingress checks do not replace a test on the target host.
+Home Assistant-paketet är experimentellt tills containerbygget och installationen har verifierats på din server. Lokal kompilering och test av ingress ersätter inte provning på målservern.
 
-## Build
+## Bygg
 
 ```powershell
 dotnet build .\ReceiptChecker\ReceiptChecker.csproj
 ```
 
-Personal receipt samples are not included in the repository.
+Exempel på privata kvitton ingår inte i projektet.

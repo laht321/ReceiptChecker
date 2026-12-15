@@ -1,4 +1,4 @@
-# Build output
+# Byggfiler
 [Bb]in/
 [Oo]bj/
 artifacts/
@@ -11,13 +11,16 @@ TestResults/
 *.userosscache
 *.sln.docstates
 
-# Local receipt data (contains personal information)
+# Lokala arbetsfiler
+session-state/
+
+# Lokala kvittodata (innehåller personuppgifter)
 *.pdf
 *.db
 *.db-*
 *.sqlite
 *.sqlite-*
 
-# Operating system files
+# Operativsystemsfiler
 .DS_Store
 Thumbs.db

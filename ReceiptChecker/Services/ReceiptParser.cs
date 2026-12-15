@@ -20,11 +20,11 @@ public sealed class ReceiptParser
     public Receipt ParsePdf(byte[] bytes, string fileName)
     {
         if (bytes.Length > MaxFileBytes || bytes.Length < 5 || !bytes.AsSpan(0, 5).SequenceEqual("%PDF-"u8))
-            throw new InvalidDataException("Choose a valid PDF no larger than 10 MB.");
+            throw new InvalidDataException("Välj en giltig PDF-fil som är högst 10 MB.");
 
         using var document = PdfDocument.Open(bytes);
         if (document.NumberOfPages > 20)
-            throw new InvalidDataException("A receipt may contain at most 20 pages.");
+            throw new InvalidDataException("Ett kvitto får innehålla högst 20 sidor.");
 
         var lines = new List<string>();
         foreach (var page in document.GetPages())
@@ -48,7 +48,7 @@ public sealed class ReceiptParser
     {
         var lines = source.Select(line => Regex.Replace(line, @"\s+", " ", RegexOptions.None, RegexTimeout).Trim()).ToList();
         if (!lines.Any(line => line.Contains("ICA", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException("No ICA store heading was found. Only ICA receipts are supported.");
+            throw new InvalidDataException("Hittade ingen ICA-butiksrubrik. Endast ICA-kvitton stöds.");
 
         var store = lines.FirstOrDefault(line => line.Contains("ICA", StringComparison.OrdinalIgnoreCase))!;
         DateOnly? date = null;
@@ -120,7 +120,7 @@ public sealed class ReceiptParser
         }
 
         if (!sawTable || items.Count == 0)
-            throw new InvalidDataException("No item table could be read. This layout is not supported yet; scanned receipts require OCR.");
+            throw new InvalidDataException("Kunde inte läsa varutabellen. Formatet stöds inte ännu; skannade kvitton kräver OCR.");
         if (!date.HasValue) warnings.Add("The purchase date could not be read.");
         if (!paid.HasValue) warnings.Add("The payment total could not be read; extracted spending is unverified.");
         else if (Math.Abs(paid.Value - items.Sum(item => item.Amount)) > 0.01m)
@@ -136,11 +136,11 @@ public sealed class ReceiptParser
         Money(deposit.Groups["quantity"].Value), "st", Money(deposit.Groups["amount"].Value), "Deposits");
 
     /// <summary>
-    /// Brings a receipt saved by an older version up to date without the original PDF:
-    /// recovers deposit rows that were only kept as "could not interpret" warnings
-    /// (for example "*Pant 2,00 4 8,00"), re-checks the payment total and re-applies the
-    /// current category rules. Recovered deposits are added after the other items, since
-    /// their original position is not known.
+    /// Uppdaterar kvitton från äldre versioner utan original-PDF:
+    /// återställer pantrader som bara sparats som varningar om olästa rader
+    /// (till exempel "*Pant 2,00 4 8,00"), kontrollerar betalsumman igen och tillämpar
+    /// aktuella kategoriregler. Återställd pant läggs efter övriga varor eftersom
+    /// den ursprungliga placeringen inte är känd.
     /// </summary>
     public static Receipt RefreshSaved(Receipt receipt, IReadOnlyDictionary<string, string>? overrides = null)
     {
@@ -168,16 +168,16 @@ public sealed class ReceiptParser
         return receipt with { Items = categorized, Warnings = warnings };
     }
 
-    /// <summary>Category names a user can choose for a product, in rule order.</summary>
+    /// <summary>Kategorier som användaren kan välja för en produkt, i regelordning.</summary>
     public static IReadOnlyList<string> SelectableCategories =>
         Rules.Select(rule => rule.Category).Append("Other / review").Distinct().ToList();
 
     private static decimal Money(string text) => decimal.Parse(text.Replace('.', ','), NumberStyles.Number, Swedish);
 
     /// <summary>
-    /// Re-applies the current category rules to items that were saved with older rules.
-    /// Deposits and discounts are kept, and an unclear item directly followed by a deposit
-    /// with the same quantity is treated as a drink, as during import.
+    /// Tillämpar aktuella kategoriregler på nytt på varor som sparats med äldre regler.
+    /// Pant och rabatter behålls, och en okänd vara som följs direkt av en pant med
+    /// samma mängd tolkas som en dryck, precis som vid import.
     /// </summary>
     public static IReadOnlyList<ReceiptItem> ApplyCurrentCategories(IReadOnlyList<ReceiptItem> items)
     {

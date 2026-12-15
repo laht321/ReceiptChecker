@@ -15,18 +15,18 @@ public sealed class HomeAssistantIngressMiddleware(RequestDelegate next, ILogger
         if (address?.IsIPv4MappedToIPv6 == true) address = address.MapToIPv4();
         if (!SupervisorAddress.Equals(address))
         {
-            logger.LogWarning("Rejected a request from outside Home Assistant ingress.");
+            logger.LogWarning("En begäran utanför Home Assistant-ingress avvisades.");
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsync("Use Home Assistant to access ReceiptChecker.");
+            await context.Response.WriteAsync("Öppna kvittokollen via Home Assistant.");
             return;
         }
 
         var path = context.Request.Headers["X-Ingress-Path"].ToString();
         if (path.Length > 512 || !IngressPath.IsMatch(path))
         {
-            logger.LogWarning("Home Assistant ingress supplied a missing or invalid base path.");
+            logger.LogWarning("Home Assistant-ingress skickade en bassökväg som saknas eller är ogiltig.");
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
-            await context.Response.WriteAsync("Missing or invalid Home Assistant ingress path.");
+            await context.Response.WriteAsync("Home Assistant-ingress saknar en giltig bassökväg.");
             return;
         }
 

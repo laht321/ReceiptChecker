@@ -1,7 +1,7 @@
-name: ReceiptChecker
+name: kvittokollen
 version: "1.0.2"
 slug: receiptchecker
-description: Local receipt analysis and monthly grocery spending history
+description: Lokal kvittoanalys och historik över månadens matinköp
 arch:
   - amd64
   - aarch64
@@ -13,7 +13,7 @@ ingress: true
 ingress_port: 8099
 ingress_stream: true
 panel_icon: mdi:receipt-text
-panel_title: ReceiptChecker
+panel_title: kvittokollen
 panel_admin: true
 environment:
   HomeAssistantIngress: "true"

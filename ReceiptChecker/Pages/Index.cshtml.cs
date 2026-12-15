@@ -51,14 +51,14 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             {
                 name = group.Key.Name,
                 articleNumber = group.Key.ArticleNumber,
-                category = group.Key.Category,
+                category = SwedishText.Category(group.Key.Category),
                 receiptCount = group.Select(entry => entry.Receipt).Distinct().Count(),
                 amountSek = group.Sum(entry => entry.Item.Amount),
                 quantities = group.GroupBy(entry => entry.Item.Unit)
                     .Select(unit => new { unit = unit.Key, quantity = unit.Sum(entry => entry.Item.Quantity) })
                     .OrderBy(unit => unit.unit)
             })
-            .OrderBy(item => item.category == "Other / review" ? 0 : 1)
+            .OrderBy(item => item.category == SwedishText.Category("Other / review") ? 0 : 1)
             .ThenByDescending(item => item.amountSek)
             .ThenBy(item => item.name, StringComparer.Ordinal);
 
@@ -72,7 +72,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             unreconciledReceiptCount = Receipts.Count(receipt => !receipt.IsReconciled),
             extractedTotalSek = ExtractedTotal,
             discountsSek = Discounts,
-            categories = Categories.Select(category => new { name = category.Name, amountSek = category.Amount }),
+            categories = Categories.Select(category => new { name = SwedishText.Category(category.Name), amountSek = category.Amount }),
             items
         }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
     }
@@ -93,7 +93,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         if (!string.IsNullOrEmpty(Period) && Period != "unknown" &&
             !DateOnly.TryParseExact(Period + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         {
-            Errors.Add("Invalid month selection. Showing all receipts.");
+            Errors.Add("Ogiltig månad har valts. Visar alla kvitton.");
             Period = null;
             ModelState.Remove(nameof(Period));
         }
@@ -104,8 +104,8 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
     }
 
     /// <summary>
-    /// Saves the user's category for one product name. An empty category removes the override
-    /// so the automatic keyword rules apply again.
+    /// Sparar användarens kategori för ett produktnamn. En tom kategori tar bort åsidosättningen
+    /// så att de automatiska nyckelordsreglerna används igen.
     /// </summary>
     public async Task<IActionResult> OnPostCategoryAsync(string? product, string? category, CancellationToken cancellationToken)
     {
@@ -114,7 +114,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         if (string.IsNullOrEmpty(product) || product.Length > 200 ||
             (category is not null && !SelectableCategories.Contains(category, StringComparer.Ordinal)))
         {
-            Errors.Add("That category could not be saved. Choose a category from the list and try again.");
+            Errors.Add("Kategorin kunde inte sparas. Välj en kategori i listan och försök igen.");
             await LoadAsync(cancellationToken);
             return Page();
         }
@@ -128,13 +128,13 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         ImportAttempted = true;
         if (!ModelState.IsValid)
         {
-            Errors.Add("The upload could not be read. Choose PDF files and try again.");
+            Errors.Add("Uppladdningen kunde inte läsas. Välj PDF-filer och försök igen.");
             await LoadAsync(cancellationToken);
             return Page();
         }
         if (Uploads.Count is < 1 or > 100 || Uploads.Sum(file => file.Length) > 50L * 1024 * 1024)
         {
-            Errors.Add("Choose 1 to 100 PDF receipts, up to 10 MB each and 50 MB in total.");
+            Errors.Add("Välj 1–100 PDF-kvitton, högst 10 MB per fil och 50 MB totalt.");
             await LoadAsync(cancellationToken);
             return Page();
         }
@@ -145,7 +145,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             var name = Path.GetFileName(upload.FileName.Replace('\\', '/'));
             if (!string.Equals(Path.GetExtension(name), ".pdf", StringComparison.OrdinalIgnoreCase) || upload.Length is <= 0 or > ReceiptParser.MaxFileBytes)
             {
-                Errors.Add($"{name}: Choose a non-empty PDF no larger than 10 MB.");
+                Errors.Add($"{name}: Välj en PDF-fil som inte är tom och inte är större än 10 MB.");
                 continue;
             }
             Receipt receipt;
@@ -158,7 +158,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
                 hash = Convert.ToHexString(SHA256.HashData(bytes));
                 if (!hashes.Add(hash))
                 {
-                    Errors.Add($"{name}: Duplicate PDF skipped so spending is not counted twice.");
+                    Errors.Add($"{name}: Dubblett av PDF-filen hoppades över för att undvika dubbelräkning.");
                     continue;
                 }
                 receipt = parser.ParsePdf(bytes, name);
@@ -167,12 +167,12 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
                 or PdfDocumentEncryptedException or IOException or System.Text.RegularExpressions.RegexMatchTimeoutException
                 or NotSupportedException or ArgumentException or InvalidOperationException or FormatException or OverflowException)
             {
-                logger.LogWarning("Receipt import failed ({FailureType}).", exception.GetType().Name);
-                Errors.Add($"{name}: {(exception is InvalidDataException ? exception.Message : "This PDF could not be read. It may be damaged, encrypted, or use an unsupported layout.")}");
+                logger.LogWarning("Kvittoimporten misslyckades ({FailureType}).", exception.GetType().Name);
+                Errors.Add($"{name}: {(exception is InvalidDataException ? exception.Message : "PDF-filen kunde inte läsas. Den kan vara skadad, krypterad eller ha ett format som inte stöds.")}");
                 continue;
             }
             if (await store.AddAsync(hash, receipt, cancellationToken)) SavedCount++;
-            else Errors.Add($"{name}: This PDF was already saved and was skipped.");
+            else Errors.Add($"{name}: PDF-filen har redan sparats och hoppades över.");
         }
         await LoadAsync(cancellationToken);
         return Page();

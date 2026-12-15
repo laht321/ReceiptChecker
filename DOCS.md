@@ -1,37 +1,37 @@
-# ReceiptChecker in Home Assistant
+# Kvittokollen i Home Assistant
 
-ReceiptChecker is a local Home Assistant app (formerly called an add-on). It analyzes ICA receipt PDFs and keeps monthly spending history in SQLite. Home Assistant supplies login protection through ingress; no app port is exposed on the host.
+Kvittokollen är en lokal Home Assistant-app som analyserar ICA-kvitton i PDF-format och sparar månadshistorik i SQLite. Home Assistant skyddar appen med sin inloggning via ingress; ingen app-port exponeras på värden.
 
-## Installation on Proxmox
+## Installation på Proxmox
 
-Recommended arrangement: a Home Assistant OS VM on Proxmox. Home Assistant Container/Core does not have the app/add-on store; use the standalone Docker instructions in README.md instead. Do not install Docker directly into Home Assistant OS.
+Rekommenderad lösning är en virtuell maskin med Home Assistant OS på Proxmox. Home Assistant Container/Core har ingen appbutik; följ i stället Docker-anvisningarna i README.md. Installera inte Docker direkt i Home Assistant OS.
 
-1. Copy `config.yaml`, `Dockerfile`, `.dockerignore`, `DOCS.md` and the complete `ReceiptChecker` source directory into a single local app directory on Home Assistant. The traditional location is `/addons/receiptchecker/`; on newer installations the local apps folder may be named `/local_apps`. Access that folder through the Samba share or an SSH app configured to expose it. Copy source files, not your Windows build output or personal PDFs.
-2. In **Settings > Apps** (or **Add-ons**) open the store and select **Check for updates** from the menu. ReceiptChecker should appear under **Local apps/add-ons**.
-3. Select **Install**. The first build downloads the .NET SDK/runtime images and NuGet dependencies; internet access is required for installation, not receipt processing.
-4. Start ReceiptChecker, enable **Start on boot**, and select **Open Web UI**. Optionally enable **Show in sidebar**.
-5. Upload receipts. An October receipt uploaded in November counts toward October, based on the extracted receipt date.
+1. Kopiera `config.yaml`, `Dockerfile`, `.dockerignore`, `DOCS.md` och hela källkodskatalogen `ReceiptChecker` till en lokal appkatalog i Home Assistant. Den traditionella sökvägen är `/addons/receiptchecker/`; i nyare installationer kan katalogen för lokala appar heta `/local_apps`. Öppna den via Samba-resursen eller en SSH-app som har åtkomst till katalogen. Kopiera källfiler, inte Windows-byggfiler eller privata PDF-kvitton.
+2. Öppna appbutiken under **Inställningar > Appar** (eller **Tillägg**) och välj **Sök efter uppdateringar** i menyn. Kvittokollen bör visas under **Lokala appar/tillägg**.
+3. Välj **Installera**. Den första byggningen hämtar .NET SDK-/runtime-avbildningar och NuGet-paket; internet behövs för installationen, inte för att behandla kvitton.
+4. Starta Kvittokollen, aktivera **Starta vid uppstart** och välj **Öppna webbgränssnitt**. Du kan även aktivera **Visa i sidomenyn**.
+5. Ladda upp kvitton. Ett kvitto från oktober som laddas upp i november räknas till oktober, utifrån datumet som läses från kvittot.
 
-Supported architectures: amd64 (typical Proxmox VM) and aarch64. This package is marked experimental until tested on a real Home Assistant installation.
+Arkitekturer som stöds: amd64 (vanligt i Proxmox-VM) och aarch64. Paketet är markerat som experimentellt tills det har testats i en riktig Home Assistant-installation.
 
-## Data and backups
+## Data och säkerhetskopior
 
-The Supervisor provides persistent `/data` storage. The database is `/data/receipts.db`, and antiforgery keys are under `/data/keys`. Restarting or rebuilding the app keeps this data. Include ReceiptChecker in Home Assistant backups. Back up before upgrading or uninstalling; uninstalling may remove the app's data.
+Supervisor tillhandahåller beständig lagring i `/data`. Databasen ligger i `/data/receipts.db` och antiförfalskningsnycklarna i `/data/keys`. Data finns kvar när appen startas om eller byggs om. Ta med Kvittokollen i Home Assistants säkerhetskopior. Säkerhetskopiera före uppgradering eller avinstallation; avinstallation kan ta bort appens data.
 
-To migrate the existing Windows database, stop both applications, copy `%LOCALAPPDATA%\ReceiptChecker\receipts.db`, and place it at `/data/receipts.db` inside this app's private data storage. This is not the Home Assistant `/config` directory and is not normally exposed by Samba. If you do not have administrative access to private app storage, simply re-upload your original PDFs instead. Do not overwrite a database while the app is running.
+För att flytta den befintliga Windows-databasen stoppar du båda programmen, kopierar `%LOCALAPPDATA%\ReceiptChecker\receipts.db` och placerar den som `/data/receipts.db` i appens privata datalagring. Det är inte Home Assistants `/config`-katalog och den exponeras normalt inte via Samba. Om du saknar administratörsåtkomst till appens privata lagring kan du i stället ladda upp originalkvittona igen. Ersätt aldrig en databas medan appen körs.
 
-## Access and privacy
+## Åtkomst och integritet
 
-Only Supervisor ingress connections from `172.30.32.2` are accepted. Home Assistant supplies authentication. The sidebar entry is admin-only by default, but there are no separate receipt accounts: anyone authorized to open this app sees the same database. Keep Home Assistant accounts and backups secure.
+Endast Supervisor-anslutningar via ingress från `172.30.32.2` godtas. Home Assistant sköter inloggningen. Sidomenyn är som standard begränsad till administratörer, men det finns inga separata kvittokonton: alla som får öppna appen ser samma databas. Skydda Home Assistant-konton och säkerhetskopior.
 
-PDFs are processed locally and not retained. Parsed receipt details are retained until the database is removed. No Home Assistant API token, host networking, privileged access or hardware access is requested.
+PDF-filer behandlas lokalt och sparas inte. Tolkade kvittouppgifter sparas tills databasen tas bort. Appen begär varken Home Assistant API-token, värdsnätverk, privilegierad åtkomst eller hårdvaruåtkomst.
 
-## Updates and troubleshooting
+## Uppdatering och felsökning
 
-- After updating source files, use the app's **Rebuild** action and restart. Keep `config.yaml` version in sync with your packaged release.
-- If installation fails, inspect the build log. The Home Assistant host needs network access and enough disk space for the .NET build image.
-- If ingress reports a bad gateway, check that the app started successfully and inspect its logs. Do not expose the container port to work around ingress authentication.
-- For very large uploads, upstream proxies in front of Home Assistant must also allow the request size (up to 51 MB).
-- The app still supports only the existing ICA layout. Hosting does not add other store parsers.
+- När du har uppdaterat källfilerna använder du appens åtgärd **Bygg om** och startar om. Håll versionen i `config.yaml` synkroniserad med den paketerade utgåvan.
+- Om installationen misslyckas granskar du byggloggen. Home Assistant-värden behöver nätverksåtkomst och tillräckligt med diskutrymme för .NET-byggavbildningen.
+- Om ingress visar ett fel om otillgänglig server kontrollerar du att appen startat och granskar loggarna. Exponera inte containerporten för att kringgå ingressinloggningen.
+- För mycket stora uppladdningar måste även eventuella proxyservrar framför Home Assistant tillåta förfrågningar på upp till 51 MB.
+- Appen stöder fortfarande bara det befintliga ICA-formatet. Driftmiljön lägger inte till stöd för andra butiker.
 
-The application and ingress behavior can be tested without Home Assistant, but the Docker image and Supervisor installation must also be tested on the target host before relying on it.
+Appen och ingressfunktionen kan testas utan Home Assistant, men Docker-avbildningen och Supervisor-installationen måste också provas på målservern innan du förlitar dig på dem.

@@ -1,10 +1,12 @@
 ﻿@page
 @model IndexModel
 @using System.Globalization
+@using ReceiptChecker.Services
 @{
-    ViewData["Title"] = "Your supermarket spending";
+    ViewData["Title"] = "Dina matinköp";
     var swedish = CultureInfo.GetCultureInfo("sv-SE");
     string Money(decimal amount) => amount.ToString("N2", swedish) + " kr";
+    string ReceiptCount(int count) => count == 1 ? "1 kvitto" : $"{count} kvitton";
     string Css(decimal value) => value.ToString("0.###", CultureInfo.InvariantCulture);
     string[] palette = ["#2f6b4f", "#e09f3e", "#3a7ca5", "#9e2a2b", "#81b29a", "#6d597a", "#e07a5f", "#335c67", "#d4a373", "#588157", "#b5838d", "#457b9d", "#bc6c25", "#4a4e69", "#a3b18a", "#f2cc8f", "#c9ada7", "#7f5539", "#5e8b7e", "#d17a22", "#8d99ae", "#a26769"];
     var categories = Model.Categories.ToList();
@@ -24,37 +26,37 @@
 }
 
 <section class="hero">
-    <span class="eyebrow">A clearer picture of your groceries</span>
-    <h1>Small purchases.<br />The whole picture.</h1>
-    <p>Turn your ICA receipts from Kivra into a simple breakdown of where your supermarket money goes.</p>
+    <span class="eyebrow">KVITTOÖVERSIKT</span>
+    <h1>Få koll på dina matinköp</h1>
+    <p>Samla dina ICA-kvitton från Kivra och se vart pengarna tar vägen.</p>
 </section>
 
 <section class="panel upload-panel" aria-labelledby="upload-title">
     <div>
-        <span class="step">01 / IMPORT</span>
-        <h2 id="upload-title">Bring your receipts</h2>
-        <p>Choose one PDF or a whole batch. We'll add up the items, discounts and deposits.</p>
+        <span class="step">01 / IMPORTERA</span>
+        <h2 id="upload-title">Lägg till dina kvitton</h2>
+        <p>Välj en PDF eller flera på en gång. Vi summerar varor, rabatter och pant.</p>
     </div>
     <form method="post" enctype="multipart/form-data" id="receipt-form">
         <input type="hidden" asp-for="Period" />
-        <label for="receipts" class="file-label">ICA receipt PDFs</label>
+        <label for="receipts" class="file-label">ICA-kvitton i PDF-format</label>
         <input id="receipts" asp-for="Uploads" type="file" accept=".pdf,application/pdf" multiple required aria-describedby="upload-help" />
-        <p id="upload-help" class="muted">Up to 100 files &middot; 10 MB each &middot; 50 MB total</p>
+        <p id="upload-help" class="muted">Högst 100 filer &middot; 10 MB per fil &middot; 50 MB totalt</p>
         <p id="file-status" role="status" class="muted"></p>
-        <button type="submit" id="analyze-button">Analyze receipts <span aria-hidden="true">&rarr;</span></button>
+        <button type="submit" id="analyze-button">Analysera kvitton <span aria-hidden="true">&rarr;</span></button>
     </form>
-    <p class="privacy-note">Parsed results are saved locally for your spending history. PDFs are not kept. See Privacy for details.</p>
+    <p class="privacy-note">Tolkade uppgifter sparas lokalt i din köphistorik. PDF-filerna sparas inte. Läs mer under Integritet.</p>
 </section>
 
 @if (Model.ImportAttempted)
 {
-    <p class="notice import-status" role="status">Saved @Model.SavedCount new receipt(s). Receipts are grouped by their printed purchase date; your current month selection stays in place.</p>
+    <p class="notice import-status" role="status">@ReceiptCount(Model.SavedCount) har sparats. Kvittona grupperas efter inköpsdatumet som står på dem; den valda månaden ändras inte.</p>
 }
 
 @if (Model.Errors.Count > 0)
 {
     <section class="notice error" role="alert">
-        <h2>Some receipts need attention</h2>
+        <h2>Vissa kvitton behöver granskas</h2>
         <ul>@foreach (var error in Model.Errors) { <li>@error</li> }</ul>
     </section>
 }
@@ -62,20 +64,20 @@
 @if (Model.StoredCount > 0)
 {
     <section class="panel monthly-panel" aria-labelledby="monthly-title">
-        <span class="step">02 / MONTHLY STATUS</span>
-        <h2 id="monthly-title">Spending by purchase month</h2>
-        <p class="muted">Receipts are grouped by the first date found on them, not the upload date. Check receipt details for accuracy. Undated receipts are excluded from monthly totals.</p>
+        <span class="step">02 / MÅNADSÖVERSIKT</span>
+        <h2 id="monthly-title">Utgifter per inköpsmånad</h2>
+        <p class="muted">Kvitton grupperas efter det första datum som hittas på kvittot, inte efter uppladdningsdatumet. Kontrollera datumet mot kvittot. Kvitton utan datum ingår inte i månadssummorna.</p>
         <form method="get" class="period-form">
-            <label for="period">View spending for</label>
+            <label for="period">Visa utgifter för</label>
             <select id="period" asp-for="Period">
-                <option value="">All time</option>
+                <option value="">Hela perioden</option>
                 @foreach (var month in Model.Months)
                 {
                     <option value="@month.Month">@month.Month</option>
                 }
-                <option value="unknown">Date unknown (@Model.UnknownDateCount)</option>
+                <option value="unknown">Datum saknas (@Model.UnknownDateCount)</option>
             </select>
-            <button type="submit">Show</button>
+            <button type="submit">Visa</button>
         </form>
         @if (Model.Months.Count > 0)
         {
@@ -88,9 +90,9 @@
             var columnWidth = (width - 40m) / history.Count;
             var baseline = 30 + maximum / range * 100;
             <figure class="history-chart" aria-labelledby="history-title" aria-describedby="history-note">
-                <figcaption id="history-title">Monthly spending history</figcaption>
-                <div class="history-scroll" tabindex="0" role="region" aria-label="Monthly spending graph; scroll horizontally for more months">
-                    <svg viewBox="0 0 @width 175" style="min-width: @(width)px" role="group" aria-label="Monthly extracted spending in SEK">
+                <figcaption id="history-title">Månadshistorik</figcaption>
+                <div class="history-scroll" tabindex="0" role="region" aria-label="Diagram över månadsutgifter; rulla i sidled för att visa fler månader">
+                    <svg viewBox="0 0 @width 175" style="min-width: @(width)px" role="group" aria-label="Tolkade månadsutgifter i kronor">
                         <line class="history-grid" x1="20" y1="30" x2="@(width - 20)" y2="30" />
                         <line class="history-grid" x1="20" y1="80" x2="@(width - 20)" y2="80" />
                         <line class="history-baseline" x1="20" y1="@Css(baseline)" x2="@(width - 20)" y2="@Css(baseline)" />
@@ -110,7 +112,7 @@
                             var center = 20 + (index + 0.5m) * columnWidth;
                             var pointY = 30 + (maximum - month.Amount) / range * 100;
                             var labelY = pointY - 12;
-                            var label = $"{month.Month}: {Money(month.Amount)}, {month.Count} receipt(s). Show this month.";
+                            var label = $"{month.Month}: {Money(month.Amount)}, {ReceiptCount(month.Count)}. Visa den här månaden.";
                             <a href="@Url.Content("~/")?period=@month.Month" class="history-month @(Model.Period == month.Month ? "selected" : "")" aria-label="@label" aria-current="@(Model.Period == month.Month ? "true" : "false")" data-history-month="@month.Month" data-history-amount="@Css(month.Amount)">
                                 <title>@label</title>
                                 <rect class="history-hit-area" x="@Css(center - columnWidth / 2 + 4)" y="10" width="@Css(columnWidth - 8)" height="160" rx="8" />
@@ -121,11 +123,11 @@
                         }
                     </svg>
                 </div>
-                <p id="history-note" class="muted">SEK, including deposits and discounts. Hover or focus a point for its amount; click to view its month. Dashed lines indicate missing months, not zero spending. History stays visible when filtering; incomplete uploads can make totals look lower.</p>
+                <p id="history-note" class="muted">Kronor, inklusive pant och rabatter. Håll markören över eller fokusera en punkt för att se summan; klicka för att visa månaden. Streckade linjer markerar månader som saknar data, inte noll kronor. Historiken visas även när du filtrerar; ofullständiga uppladdningar kan ge lägre summor.</p>
             </figure>
             <details class="history-details">
-                <summary>Monthly totals and receipt counts</summary>
-                <div class="table-scroll"><table><thead><tr><th>Month</th><th>Receipts</th><th class="number">Extracted spending</th></tr></thead><tbody>
+                <summary>Månadssummor och antal kvitton</summary>
+                <div class="table-scroll"><table><thead><tr><th>Månad</th><th>Kvitton</th><th class="number">Tolkad summa</th></tr></thead><tbody>
                 @foreach (var month in Model.Months)
                 {
                     <tr><td><a href="@Url.Content("~/")?period=@month.Month">@month.Month</a></td><td>@month.Count</td><td class="number">@Money(month.Amount)</td></tr>
@@ -135,7 +137,7 @@
         }
         @if (Model.UnknownDateCount > 0)
         {
-            <p class="muted"><a href="@Url.Content("~/?period=unknown")">Review @Model.UnknownDateCount receipt(s) with unknown dates</a>.</p>
+            <p class="muted"><a href="@Url.Content("~/?period=unknown")">Granska @Model.UnknownDateCount kvitto(n) utan känt datum</a>.</p>
         }
     </section>
 }
@@ -144,38 +146,38 @@
 {
     <section class="results" aria-labelledby="results-title">
         <div class="section-heading">
-            <div><span class="step">03 / OVERVIEW</span><h2 id="results-title">Your spending, unpacked</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "All saved receipts" : Model.Period == "unknown" ? "Receipts with unknown dates" : $"Purchase month: {Model.Period}")</p></div>
-            <span class="badge @(Model.AllVerified ? "verified" : "review")">@(Model.AllVerified ? "All totals match" : "Review needed")</span>
+            <div><span class="step">03 / ÖVERSIKT</span><h2 id="results-title">Dina utgifter, sammanställda</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "Alla sparade kvitton" : Model.Period == "unknown" ? "Kvitton utan känt datum" : $"Inköpsmånad: {Model.Period}")</p></div>
+            <span class="badge @(Model.AllVerified ? "verified" : "review")">@(Model.AllVerified ? "Alla summor stämmer" : "Behöver granskas")</span>
         </div>
         <div class="stats">
-            <article class="stat featured"><span>Extracted spending</span><strong>@Money(Model.ExtractedTotal)</strong><small>Items + deposits - discounts</small></article>
-            <article class="stat"><span>Receipt payments</span><strong>@Money(Model.PaidTotal)</strong><small>@Model.Receipts.Count receipt(s) read; @Model.Receipts.Count(receipt => !receipt.Paid.HasValue) missing total(s)</small></article>
-            <article class="stat"><span>Discounts received</span><strong>@Money(Model.Discounts)</strong><small>Included in extracted spending</small></article>
-            <article class="stat"><span>Average receipt</span><strong>@Money(Model.ExtractedTotal / Model.Receipts.Count)</strong><small>Based on extracted items</small></article>
+            <article class="stat featured"><span>Tolkade utgifter</span><strong>@Money(Model.ExtractedTotal)</strong><small>Varor + pant − rabatter</small></article>
+            <article class="stat"><span>Betalt enligt kvitton</span><strong>@Money(Model.PaidTotal)</strong><small>Kvitton: @Model.Receipts.Count; @Model.Receipts.Count(receipt => !receipt.Paid.HasValue) saknar betalsumma</small></article>
+            <article class="stat"><span>Rabatter</span><strong>@Money(Model.Discounts)</strong><small>Ingår i de tolkade utgifterna</small></article>
+            <article class="stat"><span>Genomsnitt per kvitto</span><strong>@Money(Model.ExtractedTotal / Model.Receipts.Count)</strong><small>Beräknat på tolkade varor</small></article>
         </div>
         @if (!Model.AllVerified)
         {
-            <p class="notice error">At least one receipt could not be reconciled. The breakdown may be incomplete; check the warnings below before relying on it.</p>
+            <p class="notice error">Minst ett kvitto kunde inte stämmas av. Sammanställningen kan vara ofullständig; granska varningarna innan du använder summorna.</p>
         }
         <section class="panel export-panel" aria-labelledby="export-title">
             <div>
-                <h3 id="export-title">Share results for category review</h3>
-                <p class="muted">Download a JSON summary and attach it in chat for help categorizing items. It includes product names, article numbers, categories, quantities and spending, but not receipt filenames, store names, dates or payment details. Review it before sharing; purchases may still be sensitive.</p>
-                <noscript><p class="notice error">Enable JavaScript to download the report.</p></noscript>
+                <h3 id="export-title">Dela resultat för kategorigranskning</h3>
+                <p class="muted">Ladda ner en JSON-sammanfattning och bifoga den i en chatt om du vill ha hjälp att kategorisera varor. Den innehåller produktnamn, artikelnummer, kategorier, mängder och belopp, men inte filnamn, butiksnamn, datum eller betalningsuppgifter. Granska filen innan du delar den; inköpen kan vara känsliga.</p>
+                <noscript><p class="notice error">Aktivera JavaScript för att ladda ner rapporten.</p></noscript>
                 <p id="export-status" class="muted" role="status"></p>
             </div>
-            <button type="button" id="export-button" hidden>Download JSON report <span aria-hidden="true">&darr;</span></button>
+            <button type="button" id="export-button" hidden>Ladda ner JSON-rapport <span aria-hidden="true">&darr;</span></button>
             <textarea id="export-data" hidden>@Model.ExportJson()</textarea>
         </section>
         <section class="panel chart-panel" aria-labelledby="category-chart-title" data-chart>
             <div class="chart-header">
                 <div>
-                    <h3 id="category-chart-title">Where it goes</h3>
-                    <p class="muted">Click a category to hide or show it. Click a slice to focus on that category. The product list follows your selection.</p>
+                    <h3 id="category-chart-title">Vart tar pengarna vägen?</h3>
+                    <p class="muted">Klicka på en kategori för att visa eller dölja den. Klicka på en tårtbit för att fokusera på kategorin. Produktlistan följer ditt val.</p>
                 </div>
                 <div class="chart-actions" data-chart-actions hidden>
-                    <button type="button" class="chip-action" data-chart-all>Show all</button>
-                    <button type="button" class="chip-action" data-chart-none>Hide all</button>
+                    <button type="button" class="chip-action" data-chart-all>Visa alla</button>
+                    <button type="button" class="chip-action" data-chart-none>Dölj alla</button>
                 </div>
             </div>
             @if (chartTotal > 0)
@@ -187,23 +189,23 @@
                             @for (var index = 0; index < chartItems.Count; index++)
                             {
                                 var item = chartItems[index];
-                                <circle class="donut-segment" cx="21" cy="21" r="15.9155" stroke="@item.Color" stroke-dasharray="@Css(item.Dash) @Css(100 - item.Dash)" stroke-dashoffset="@Css(item.Offset)" data-index="@index"><title>@item.Name: @Money(item.Amount)</title></circle>
+                                <circle class="donut-segment" cx="21" cy="21" r="15.9155" stroke="@item.Color" stroke-dasharray="@Css(item.Dash) @Css(100 - item.Dash)" stroke-dashoffset="@Css(item.Offset)" data-index="@index"><title>@SwedishText.Category(item.Name): @Money(item.Amount)</title></circle>
                             }
                         </svg>
                         <figcaption class="donut-center" id="donut-summary" aria-live="polite">
-                            <span data-center-label>Total</span>
+                            <span data-center-label>Summa</span>
                             <strong data-center-amount>@Money(chartTotal)</strong>
-                            <small data-center-detail>@chartItems.Count categories</small>
+                            <small data-center-detail>@chartItems.Count kategorier</small>
                         </figcaption>
                     </figure>
-                    <ul class="chart-legend" aria-label="Categories">
+                    <ul class="chart-legend" aria-label="Kategorier">
                     @for (var index = 0; index < chartItems.Count; index++)
                     {
                         var item = chartItems[index];
                         <li>
-                            <button type="button" class="legend-chip" aria-pressed="true" data-index="@index" data-category="@item.Name" data-amount="@Css(item.Amount)" style="--chip-color: @item.Color">
+                            <button type="button" class="legend-chip" aria-pressed="true" data-index="@index" data-category="@item.Name" data-category-label="@SwedishText.Category(item.Name)" data-amount="@Css(item.Amount)" style="--chip-color: @item.Color">
                                 <span class="legend-dot" aria-hidden="true"></span>
-                                <span class="legend-name">@item.Name</span>
+                                <span class="legend-name">@SwedishText.Category(item.Name)</span>
                                 <span class="legend-share" data-share>@item.Share.ToString("0.0", swedish)%</span>
                                 <span class="legend-amount">@Money(item.Amount)</span>
                             </button>
@@ -214,22 +216,22 @@
             }
             else
             {
-                <p class="muted">No positive category totals to chart.</p>
+                <p class="muted">Det finns inga positiva kategorisummor att visa i diagrammet.</p>
             }
             <p class="muted chart-footnote">
-                Shares are of positive category totals, including deposits.
+                Andelarna beräknas av positiva kategorisummor, inklusive pant.
                 @if (notCharted.Count > 0)
                 {
-                    <text>Not in chart: @string.Join(" · ", notCharted.Select(category => $"{category.Name} {Money(category.Amount)}")).</text>
+                    <text>Utanför diagrammet: @string.Join(" · ", notCharted.Select(category => $"{SwedishText.Category(category.Name)} {Money(category.Amount)}")).</text>
                 }
-                Categories are keyword-based; unrecognized items stay in Other / review.
+                Kategorierna baseras på nyckelord; varor som inte känns igen hamnar under Övrigt / granska.
             </p>
         </section>
         <section class="panel products-panel" aria-labelledby="products-title">
-            <h3 id="products-title">What you bought</h3>
-            <p class="muted">Products ranked by spending. Matching names are combined; quantities in different units are not mixed. Change a product's category to save it for that exact product name; it applies to all saved and future receipts.</p>
+            <h3 id="products-title">Dina inköp</h3>
+            <p class="muted">Varorna sorteras efter kostnad. Identiska namn slås ihop, men mängder i olika enheter blandas inte. Du kan ändra kategori för ett exakt produktnamn; valet gäller alla sparade och framtida kvitton.</p>
             <p class="muted filter-status" data-product-filter-status role="status"></p>
-            <div class="table-scroll"><table><thead><tr><th>Product</th><th>Receipts</th><th class="number">Spent</th></tr></thead><tbody>
+            <div class="table-scroll"><table><thead><tr><th>Produkt</th><th>Kvitton</th><th class="number">Belopp</th></tr></thead><tbody>
             @foreach (var product in Model.Products)
             {
                 var isOverridden = Model.CategoryOverrides.ContainsKey(product.Name);
@@ -237,44 +239,44 @@
                     <form method="post" asp-page-handler="Category" class="category-form">
                         <input type="hidden" name="product" value="@product.Name" />
                         <input type="hidden" name="period" value="@Model.Period" />
-                        <select name="category" class="category-select" aria-label="Category for @product.Name">
+                        <select name="category" class="category-select" aria-label="Kategori för @product.Name">
                             @if (isOverridden)
                             {
-                                <option value="">Reset to automatic</option>
+                                <option value="">Återställ automatisk kategori</option>
                             }
                             else
                             {
-                                <option value="" selected>@product.Category (automatic)</option>
+                                <option value="" selected>@SwedishText.Category(product.Category) (automatisk)</option>
                             }
                             @foreach (var category in Model.SelectableCategories)
                             {
-                                <option value="@category" selected="@(isOverridden && category == product.Category)">@category</option>
+                                <option value="@category" selected="@(isOverridden && category == product.Category)">@SwedishText.Category(category)</option>
                             }
                         </select>
                         @if (isOverridden)
                         {
-                            <small class="override-note">Set by you</small>
+                            <small class="override-note">Ditt val</small>
                         }
-                        <button type="submit" class="category-save">Save</button>
+                        <button type="submit" class="category-save">Spara</button>
                     </form>
                 </td><td>@product.Receipts</td><td class="number">@Money(product.Amount)</td></tr>
             }
             </tbody></table></div>
         </section>
-        <div class="section-heading"><div><span class="step">04 / CHECK THE DETAILS</span><h2>Receipt by receipt</h2></div></div>
+        <div class="section-heading"><div><span class="step">04 / GRANSKA DETALJER</span><h2>Kvitto för kvitto</h2></div></div>
         @foreach (var receipt in Model.Receipts)
         {
             <details class="panel receipt">
-                <summary><span><strong>@receipt.Store</strong><small>@(receipt.Date?.ToString("yyyy-MM-dd") ?? "Date unknown") &middot; @receipt.FileName</small></span><span>@Money(receipt.ItemTotal) <span class="badge @(receipt.IsReconciled ? "verified" : "review")">@(receipt.IsReconciled ? "Matches" : "Check")</span></span></summary>
+                <summary><span><strong>@receipt.Store</strong><small>@(receipt.Date?.ToString("yyyy-MM-dd") ?? "Datum saknas") &middot; @receipt.FileName</small></span><span>@Money(receipt.ItemTotal) <span class="badge @(receipt.IsReconciled ? "verified" : "review")">@(receipt.IsReconciled ? "Stämmer" : "Kontrollera")</span></span></summary>
                 @if (receipt.Warnings.Count > 0)
                 {
-                    <ul class="notice error">@foreach (var warning in receipt.Warnings) { <li>@warning</li> }</ul>
+                    <ul class="notice error">@foreach (var warning in receipt.Warnings) { <li>@SwedishText.Warning(warning)</li> }</ul>
                 }
-                <p class="muted">Receipt payment: @(receipt.Paid.HasValue ? Money(receipt.Paid.Value) : "Unknown") &middot; Extracted: @Money(receipt.ItemTotal)</p>
-                <div class="table-scroll"><table><thead><tr><th>Item</th><th>Category</th><th>Quantity</th><th class="number">Amount</th></tr></thead><tbody>
+                <p class="muted">Betalt enligt kvittot: @(receipt.Paid.HasValue ? Money(receipt.Paid.Value) : "Okänt") &middot; Tolkad summa: @Money(receipt.ItemTotal)</p>
+                <div class="table-scroll"><table><thead><tr><th>Vara</th><th>Kategori</th><th>Mängd</th><th class="number">Belopp</th></tr></thead><tbody>
                 @foreach (var item in receipt.Items)
                 {
-                    <tr><td>@item.Name</td><td>@item.Category</td><td>@item.Quantity.ToString("0.##", swedish) @item.Unit</td><td class="number">@Money(item.Amount)</td></tr>
+                    <tr><td>@item.Name</td><td>@SwedishText.Category(item.Category)</td><td>@item.Quantity.ToString("0.##", swedish) @item.Unit</td><td class="number">@Money(item.Amount)</td></tr>
                 }
                 </tbody></table></div>
             </details>
@@ -283,10 +285,10 @@
 }
 else if (Model.StoredCount > 0)
 {
-    <section class="empty-state"><h2>No receipts in this selection.</h2><p>Choose another month or all time to see your saved spending.</p></section>
+    <section class="empty-state"><h2>Inga kvitton i det här urvalet.</h2><p>Välj en annan månad eller hela perioden för att se dina sparade utgifter.</p></section>
 }
 else
 {
-    <section class="empty-state"><span class="step">LESS GUESSWORK. MORE CLARITY.</span><h2>Know what's in your basket.</h2><p>See your biggest purchases, spot spending patterns, and keep discounts in the picture.<br />Start by uploading an ICA receipt above.</p></section>
+    <section class="empty-state"><span class="step">MINDRE GISSNINGAR. BÄTTRE ÖVERSIKT.</span><h2>Få koll på vad kassen kostar.</h2><p>Se dina största inköp, upptäck utgiftsmönster och räkna med rabatterna.<br />Börja med att ladda upp ett ICA-kvitto ovan.</p></section>
 }
 

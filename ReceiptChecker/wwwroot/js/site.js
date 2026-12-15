@@ -10,12 +10,13 @@ if (receiptForm) {
         const files = Array.from(filesInput.files);
         let error = "";
         if (files.length > 100 || files.reduce((total, file) => total + file.size, 0) > 50 * 1024 * 1024) {
-            error = "Choose at most 100 PDFs, up to 50 MB in total.";
+            error = "Välj högst 100 PDF-filer och högst 50 MB totalt.";
         } else if (files.some(file => !file.name.toLowerCase().endsWith(".pdf") || file.size === 0 || file.size > 10 * 1024 * 1024)) {
-            error = "Each file must be a non-empty PDF no larger than 10 MB.";
+            error = "Varje fil måste vara en PDF som inte är tom och inte är större än 10 MB.";
         }
         filesInput.setCustomValidity(error);
-        status.textContent = error || (files.length ? `${files.length} receipt(s) selected. Ready to analyze.` : "");
+        const selectionStatus = files.length === 1 ? "1 kvitto valt. Klart att analyseras." : files.length ? `${files.length} kvitton valda. Klara att analyseras.` : "";
+        status.textContent = error || selectionStatus;
         return !error;
     }
 
@@ -27,12 +28,12 @@ if (receiptForm) {
             return;
         }
         button.disabled = true;
-        button.textContent = "Reading receipts...";
-        status.textContent = "Processing locally on this server. Larger batches may take a moment.";
+        button.textContent = "Läser kvitton…";
+        status.textContent = "Kvittona behandlas lokalt på den här servern. Större uppladdningar kan ta en stund.";
     });
     window.addEventListener("pageshow", () => {
         button.disabled = false;
-        button.innerHTML = "Analyze receipts <span aria-hidden=\"true\">&rarr;</span>";
+        button.innerHTML = "Analysera kvitton <span aria-hidden=\"true\">&rarr;</span>";
         validateFiles();
     });
 }
@@ -47,6 +48,7 @@ if (chart && chart.querySelector(".legend-chip")) {
         chip,
         segment: segments[Number(chip.dataset.index)],
         name: chip.dataset.category,
+        label: chip.dataset.categoryLabel,
         amount: Number(chip.dataset.amount),
         visible: true
     }));
@@ -61,13 +63,13 @@ if (chart && chart.querySelector(".legend-chip")) {
         const active = focused && focused.visible ? focused : null;
         const visible = items.filter(item => item.visible);
         if (active) {
-            centerLabel.textContent = active.name;
+            centerLabel.textContent = active.label;
             centerAmount.textContent = formatMoney(active.amount);
-            centerDetail.textContent = `${percent.format(active.amount / total * 100)}% of shown`;
+            centerDetail.textContent = `${percent.format(active.amount / total * 100)}% av visat`;
         } else {
-            centerLabel.textContent = visible.length === items.length ? "Total" : "Selected";
+            centerLabel.textContent = visible.length === items.length ? "Summa" : "Valda";
             centerAmount.textContent = visible.length ? formatMoney(total) : "–";
-            centerDetail.textContent = visible.length ? `${visible.length} of ${items.length} categories` : "Pick a category";
+            centerDetail.textContent = visible.length ? `${visible.length} av ${items.length} kategorier` : "Välj en kategori";
         }
         for (const item of items) {
             const isActive = item === active;
@@ -88,7 +90,7 @@ if (chart && chart.querySelector(".legend-chip")) {
             const length = share > 0 ? Math.max(share - gap, 0.05) : 0;
             item.segment.setAttribute("stroke-dasharray", `${length} ${100 - length}`);
             item.segment.setAttribute("stroke-dashoffset", String(25 - start));
-            item.chip.querySelector("[data-share]").textContent = share > 0 ? `${percent.format(share)}%` : "Hidden";
+            item.chip.querySelector("[data-share]").textContent = share > 0 ? `${percent.format(share)}%` : "Dold";
             start += share;
         }
         const hidden = new Set(items.filter(item => !item.visible).map(item => item.name));
@@ -99,7 +101,7 @@ if (chart && chart.querySelector(".legend-chip")) {
             if (!row.hidden) shown++;
         }
         if (productStatus) {
-            productStatus.textContent = hidden.size ? `Showing ${shown} of ${productRows.length} products in the selected categories.` : "";
+            productStatus.textContent = hidden.size ? `Visar ${shown} av ${productRows.length} produkter i valda kategorier.` : "";
         }
         showCenter(null);
     }
@@ -125,8 +127,8 @@ if (chart && chart.querySelector(".legend-chip")) {
     render();
 }
 
-// Category overrides save as soon as a new category is picked; the Save button
-// remains only as a fallback when JavaScript is unavailable.
+// Kategorival sparas direkt när en ny kategori väljs; knappen Spara
+// finns kvar som reserv om JavaScript inte är tillgängligt.
 for (const form of document.querySelectorAll(".category-form")) {
     const select = form.querySelector(".category-select");
     const save = form.querySelector(".category-save");
@@ -149,15 +151,15 @@ if (exportButton && exportData) {
             const url = URL.createObjectURL(report);
             const link = document.createElement("a");
             link.href = url;
-            link.download = "receiptchecker-results.json";
+            link.download = "kvittokollen-resultat.json";
             document.body.appendChild(link);
             link.click();
             link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-            status.textContent = "Download started. Review the report before sharing it.";
+            status.textContent = "Nedladdningen har startat. Granska rapporten innan du delar den.";
         } catch (error) {
-            console.error("Could not create receipt report", error);
-            status.textContent = "Could not create the report. Try another browser or check the browser console.";
+            console.error("Kunde inte skapa kvittorapporten", error);
+            status.textContent = "Rapporten kunde inte skapas. Prova en annan webbläsare eller kontrollera webbläsarens konsol.";
         }
     });
 }

@@ -31,11 +31,11 @@ if (builder.Configuration.GetValue<bool>("HomeAssistantIngress"))
     app.UseMiddleware<HomeAssistantIngressMiddleware>();
 }
 
-// Configure the HTTP request pipeline.
+// Konfigurera HTTP-förfrågningarnas pipeline.
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error");
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
+    // Standardvärdet för HSTS är 30 dagar. Ändra vid behov för produktionsmiljön: https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
 
