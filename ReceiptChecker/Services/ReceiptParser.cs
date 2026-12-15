@@ -51,15 +51,16 @@ public sealed class ReceiptParser
             throw new InvalidDataException("Hittade ingen ICA-butiksrubrik. Endast ICA-kvitton stöds.");
 
         var store = lines.FirstOrDefault(line => line.Contains("ICA", StringComparison.OrdinalIgnoreCase))!;
-        DateOnly? date = null;
+        var dates = new List<DateOnly>();
         foreach (var line in lines)
         {
-            if (DateOnly.TryParseExact(Date.Match(line).Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value))
+            foreach (Match match in Date.Matches(line))
             {
-                date = value;
-                break;
+                if (DateOnly.TryParseExact(match.Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var value) && !dates.Contains(value))
+                    dates.Add(value);
             }
         }
+        DateOnly? date = dates.Count > 0 ? dates[0] : null;
 
         var items = new List<ReceiptItem>();
         var warnings = new List<string>();
@@ -126,7 +127,10 @@ public sealed class ReceiptParser
         else if (Math.Abs(paid.Value - items.Sum(item => item.Amount)) > 0.01m)
             warnings.Add(MismatchWarning);
 
-        return new Receipt(fileName, store, date, paid, items, warnings);
+        return new Receipt(fileName, store, date, paid, items, warnings)
+        {
+            DateNeedsReview = dates.Count != 1
+        };
     }
 
     private const string UnreadRowWarning = "Could not interpret item row: ";

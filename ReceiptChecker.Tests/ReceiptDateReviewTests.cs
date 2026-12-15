@@ -37,6 +37,42 @@ public sealed class ReceiptDateReviewTests : IAsyncLifetime
     }
 
     [Fact]
+    public void ParseLines_SingleDistinctDateDoesNotRequireReview()
+    {
+        var receipt = new ReceiptParser().ParseLines(
+            ["ICA Maxi", "2024-01-10", "Beskrivning Artikelnummer Pris Mängd Summa", "Mjölk 123456 10,00 1,000 st 10,00", "Betalat 10,00"],
+            "receipt.pdf");
+
+        Assert.False(receipt.DateNeedsReview);
+        Assert.False(receipt.DateReviewed);
+        Assert.Equal(new DateOnly(2024, 1, 10), receipt.EffectiveDate);
+    }
+
+    [Fact]
+    public void ParseLines_MissingDateRequiresReview()
+    {
+        var receipt = new ReceiptParser().ParseLines(
+            ["ICA Maxi", "Beskrivning Artikelnummer Pris Mängd Summa", "Mjölk 123456 10,00 1,000 st 10,00", "Betalat 10,00"],
+            "receipt.pdf");
+
+        Assert.True(receipt.DateNeedsReview);
+        Assert.Null(receipt.Date);
+        Assert.Null(receipt.EffectiveDate);
+    }
+
+    [Fact]
+    public void ParseLines_MultipleDistinctDatesRequireReviewAndPreserveFirstCandidate()
+    {
+        var receipt = new ReceiptParser().ParseLines(
+            ["ICA Maxi", "2024-01-10", "2024-01-11", "Beskrivning Artikelnummer Pris Mängd Summa", "Mjölk 123456 10,00 1,000 st 10,00", "Betalat 10,00"],
+            "receipt.pdf");
+
+        Assert.True(receipt.DateNeedsReview);
+        Assert.Equal(new DateOnly(2024, 1, 10), receipt.Date);
+        Assert.Null(receipt.EffectiveDate);
+    }
+
+    [Fact]
     public async Task SetReceiptDateReviewAsync_CorrectedDatePreservesExtractedDate()
     {
         var receiptHash = new string('a', 64);

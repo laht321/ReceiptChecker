@@ -85,7 +85,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         var all = await store.GetAllAsync(cancellationToken);
         CategoryOverrides = await store.GetCategoryOverridesAsync(cancellationToken);
         StoredCount = all.Count;
-        DateReviewCount = all.Count(receipt => !receipt.DateReviewed);
+        DateReviewCount = all.Count(receipt => receipt.DateNeedsReview && !receipt.DateReviewed);
         UnknownDateCount = all.Count(receipt => receipt.DateReviewed && receipt.DateConfirmedUnknown);
         Months.AddRange(all.Where(receipt => receipt.EffectiveDate.HasValue)
             .GroupBy(receipt => receipt.EffectiveDate!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture))
@@ -101,7 +101,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         }
 
         Receipts.AddRange(all.Where(receipt => string.IsNullOrEmpty(Period) ||
-            (Period == "needs-review" ? !receipt.DateReviewed :
+            (Period == "needs-review" ? receipt.DateNeedsReview && !receipt.DateReviewed :
                 Period == "unknown" ? receipt.DateReviewed && receipt.DateConfirmedUnknown :
                 receipt.EffectiveDate?.ToString("yyyy-MM", CultureInfo.InvariantCulture) == Period))
             .OrderByDescending(receipt => receipt.EffectiveDate ?? receipt.Date));

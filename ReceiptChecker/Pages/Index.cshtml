@@ -63,7 +63,7 @@
 
 @if (Model.DateReviewCount > 0)
 {
-    <p class="notice date-review-notice">@ReceiptCount(Model.DateReviewCount) har datum som behöver granskas. Bekräfta eller rätta datumet mot kvittot; om datumet inte går att fastställa kan du markera det som okänt. <a href="@Url.Content("~/?period=needs-review")">Granska datum</a>. Kvitton utan bekräftat datum ingår inte i månadssummorna.</p>
+    <p class="notice date-review-notice">@ReceiptCount(Model.DateReviewCount) har osäkra datum som behöver granskas. Bekräfta eller rätta datumet mot kvittot; om datumet inte går att fastställa kan du markera det som okänt. <a href="@Url.Content("~/?period=needs-review")">Granska datum</a>. Bara dessa osäkra datum pausas från månadssummorna tills de granskats.</p>
 }
 
 @if (Model.StoredCount > 0)
@@ -71,7 +71,7 @@
     <section class="panel monthly-panel" aria-labelledby="monthly-title">
         <span class="step">02 / MÅNADSÖVERSIKT</span>
         <h2 id="monthly-title">Utgifter per inköpsmånad</h2>
-        <p class="muted">Månadssummorna använder bara datum som du har bekräftat eller rättat. Kontrollera datumet mot kvittot; kvitton utan bekräftat datum eller markerade som okända ingår inte.</p>
+        <p class="muted">Entydiga datum från tolken används direkt. Bara datum som saknas eller där flera olika datum hittas behöver granskas innan de räknas i månadssummorna.</p>
         <form method="get" class="period-form">
             <label for="period">Visa utgifter för</label>
             <select id="period" asp-for="Period">
@@ -277,41 +277,50 @@
             }
             </tbody></table></div>
         </section>
-        <div class="section-heading"><div><span class="step">04 / GRANSKA DETALJER</span><h2>Kvitto för kvitto</h2></div></div>
+        <div class="section-heading"><div><span class="step">04 / GRANSKA DETALJER</span><h2>Kvitto för kvitto</h2><p class="muted">Bekräfta eller rätta datum direkt här; öppna bara kvittodetaljerna när du behöver kontrollera varorna.</p></div></div>
         @foreach (var receipt in Model.Receipts)
         {
-            var dateLabel = !receipt.DateReviewed
-                ? receipt.Date.HasValue ? $"Datum behöver granskas · förslag: {receipt.Date:yyyy-MM-dd}" : "Datum saknas · behöver granskas"
+            var dateLabel = receipt.DateNeedsReview && !receipt.DateReviewed
+                ? receipt.Date.HasValue ? $"Osäkert datum · förslag: {receipt.Date:yyyy-MM-dd}" : "Datum saknas · behöver granskas"
                 : receipt.DateConfirmedUnknown ? "Inköpsdatum markerat som okänt"
                 : receipt.CorrectedDate.HasValue && receipt.CorrectedDate != receipt.Date ? $"Inköpsdatum: {receipt.CorrectedDate:yyyy-MM-dd} · rättat från {receipt.Date:yyyy-MM-dd}"
-                : $"Inköpsdatum bekräftat: {receipt.EffectiveDate:yyyy-MM-dd}";
-            <details class="panel receipt">
-                <summary><span><strong>@receipt.Store</strong><small>@dateLabel &middot; @receipt.FileName</small></span><span>@Money(receipt.ItemTotal) <span class="badge @(receipt.IsReconciled ? "verified" : "review")">@(receipt.IsReconciled ? "Stämmer" : "Kontrollera")</span></span></summary>
-                @if (receipt.Warnings.Count > 0)
+                : $"Inköpsdatum: {receipt.EffectiveDate:yyyy-MM-dd}";
+            <article class="panel receipt">
+                <div class="receipt-heading">
+                    <span><strong>@receipt.Store</strong><small>@dateLabel &middot; @receipt.FileName</small></span>
+                    <span>@Money(receipt.ItemTotal) <span class="badge @(receipt.IsReconciled ? "verified" : "review")">@(receipt.IsReconciled ? "Stämmer" : "Kontrollera")</span></span>
+                </div>
+                @if (receipt.DateNeedsReview)
                 {
-                    <ul class="notice error">@foreach (var warning in receipt.Warnings) { <li>@SwedishText.Warning(warning)</li> }</ul>
+                    <form method="post" asp-page-handler="ReviewDate" class="date-review-form">
+                        <input type="hidden" name="receiptHash" value="@receipt.ReceiptHash" />
+                        <input type="hidden" name="period" value="@Model.Period" />
+                        <label class="date-input-label">Datum på kvittot
+                            <input type="date" name="date" value="@((receipt.CorrectedDate ?? receipt.Date)?.ToString("yyyy-MM-dd"))" />
+                        </label>
+                        <label class="date-unknown-label"><input type="checkbox" name="dateUnknown" value="true" checked="@receipt.DateConfirmedUnknown" /> Markera datum som okänt</label>
+                        <button type="submit">@(receipt.DateReviewed ? "Spara datum" : "Bekräfta datum")</button>
+                        @if (receipt.Date.HasValue)
+                        {
+                            <small class="muted">Första datumet som lästes från kvittot: @receipt.Date.Value.ToString("yyyy-MM-dd")</small>
+                        }
+                    </form>
                 }
-                <form method="post" asp-page-handler="ReviewDate" class="date-review-form">
-                    <input type="hidden" name="receiptHash" value="@receipt.ReceiptHash" />
-                    <input type="hidden" name="period" value="@Model.Period" />
-                    <label class="date-input-label">Datum på kvittot
-                        <input type="date" name="date" value="@((receipt.CorrectedDate ?? receipt.Date)?.ToString("yyyy-MM-dd"))" />
-                    </label>
-                    <label class="date-unknown-label"><input type="checkbox" name="dateUnknown" value="true" checked="@receipt.DateConfirmedUnknown" /> Markera datum som okänt</label>
-                    <button type="submit">@(receipt.DateReviewed ? "Spara datum" : "Bekräfta datum")</button>
-                    @if (receipt.Date.HasValue)
+                <details class="receipt-details">
+                    <summary>Visa kvittodetaljer</summary>
+                    @if (receipt.Warnings.Count > 0)
                     {
-                        <small class="muted">Första datumet som lästes från kvittot: @receipt.Date.Value.ToString("yyyy-MM-dd")</small>
+                        <ul class="notice error">@foreach (var warning in receipt.Warnings) { <li>@SwedishText.Warning(warning)</li> }</ul>
                     }
-                </form>
-                <p class="muted">Betalt enligt kvittot: @(receipt.Paid.HasValue ? Money(receipt.Paid.Value) : "Okänt") &middot; Tolkad summa: @Money(receipt.ItemTotal)</p>
-                <div class="table-scroll"><table><thead><tr><th>Vara</th><th>Kategori</th><th>Mängd</th><th class="number">Belopp</th></tr></thead><tbody>
-                @foreach (var item in receipt.Items)
-                {
-                    <tr><td>@item.Name</td><td>@SwedishText.Category(item.Category)</td><td>@item.Quantity.ToString("0.##", swedish) @item.Unit</td><td class="number">@Money(item.Amount)</td></tr>
-                }
-                </tbody></table></div>
-            </details>
+                    <p class="muted">Betalt enligt kvittot: @(receipt.Paid.HasValue ? Money(receipt.Paid.Value) : "Okänt") &middot; Tolkad summa: @Money(receipt.ItemTotal)</p>
+                    <div class="table-scroll"><table><thead><tr><th>Vara</th><th>Kategori</th><th>Mängd</th><th class="number">Belopp</th></tr></thead><tbody>
+                    @foreach (var item in receipt.Items)
+                    {
+                        <tr><td>@item.Name</td><td>@SwedishText.Category(item.Category)</td><td>@item.Quantity.ToString("0.##", swedish) @item.Unit</td><td class="number">@Money(item.Amount)</td></tr>
+                    }
+                    </tbody></table></div>
+                </details>
+            </article>
         }
     </section>
 }

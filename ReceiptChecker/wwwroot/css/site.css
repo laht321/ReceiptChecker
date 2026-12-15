@@ -126,14 +126,17 @@ td { padding: 12px 8px; border-bottom: 1px solid #edf0ed; }
 .notice h2 { font-size: 18px; }
 .notice ul { margin-bottom: 0; }
 .receipt { margin-bottom: 10px; padding: 18px 20px; }
-.receipt summary { display: flex; justify-content: space-between; gap: 20px; align-items: center; cursor: pointer; list-style: none; }
-.receipt summary::after { content: "+"; font-size: 24px; }
-.receipt[open] summary::after { content: "-"; }
-.receipt summary > span:first-child { flex: 1; min-width: 0; }
-.receipt summary strong { display: block; font-size: 15px; }
-.receipt summary small { display: block; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
-.receipt summary .badge { margin-left: 8px; }
-.date-review-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 14px; margin: 14px 0; background: #f8faf8; border: 1px solid var(--line); border-radius: 10px; }
+.receipt-heading { display: flex; justify-content: space-between; gap: 20px; align-items: center; }
+.receipt-heading > span:first-child { flex: 1; min-width: 0; }
+.receipt-heading strong { display: block; font-size: 15px; }
+.receipt-heading small { display: block; color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+.receipt-heading .badge { margin-left: 8px; }
+.receipt-details { margin-top: 10px; }
+.receipt-details > summary { cursor: pointer; color: var(--green); font-size: 13px; list-style: none; }
+.receipt-details > summary::-webkit-details-marker { display: none; }
+.receipt-details > summary::after { content: "+"; margin-left: 6px; }
+.receipt-details[open] > summary::after { content: "−"; }
+.date-review-form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 12px; margin: 12px 0 8px; background: #f8faf8; border: 1px solid var(--line); border-radius: 10px; }
 .date-input-label { display: grid; gap: 5px; font-size: 12px; font-weight: 600; }
 .date-input-label input { min-height: 38px; padding: 6px 9px; color: var(--ink); background: white; border: 1px solid #cbd6cd; border-radius: 6px; }
 .date-unknown-label { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; }
