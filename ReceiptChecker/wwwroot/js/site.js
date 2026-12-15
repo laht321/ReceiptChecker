@@ -1,5 +1,18 @@
 ﻿"use strict";
 
+const uploadAction = document.querySelector(".upload-action");
+if (uploadAction) {
+    document.addEventListener("click", event => {
+        if (uploadAction.open && !uploadAction.contains(event.target)) uploadAction.open = false;
+    });
+    document.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || event.defaultPrevented || !uploadAction.open) return;
+        const restoreFocus = uploadAction.contains(document.activeElement);
+        uploadAction.open = false;
+        if (restoreFocus) uploadAction.querySelector("summary").focus();
+    });
+}
+
 const receiptForm = document.getElementById("receipt-form");
 if (receiptForm) {
     const filesInput = document.getElementById("receipts");
@@ -38,7 +51,27 @@ if (receiptForm) {
     });
 }
 
-function initializeResults(root) {
+let categorySaving = null;
+let periodSequence = 0;
+
+function showSaveToast(message, isError = false) {
+    const container = document.querySelector("[data-toast-container]");
+    const toast = document.createElement("div");
+    toast.className = `save-toast${isError ? " error" : ""}`;
+    const text = document.createElement("span");
+    text.textContent = message;
+    const close = document.createElement("button");
+    close.type = "button";
+    close.setAttribute("aria-label", "Stäng meddelande");
+    close.textContent = "×";
+    close.addEventListener("click", () => toast.remove());
+    toast.append(text, close);
+    container.appendChild(toast);
+    if (!isError) setTimeout(() => toast.remove(), 5000);
+}
+
+function initializeResults(root, preservedFilter = null) {
+const filterState = preservedFilter ?? { visibility: new Map(), active: false };
 const chart = root.querySelector("[data-chart]");
 if (chart && chart.querySelector(".legend-chip")) {
     const money = new Intl.NumberFormat("sv-SE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -51,7 +84,8 @@ if (chart && chart.querySelector(".legend-chip")) {
         name: chip.dataset.category,
         label: chip.dataset.categoryLabel,
         amount: Number(chip.dataset.amount),
-        visible: true
+        visible: filterState.visibility.has(chip.dataset.category)
+            ? filterState.visibility.get(chip.dataset.category) : !filterState.active
     }));
     const centerLabel = chart.querySelector("[data-center-label]");
     const centerAmount = chart.querySelector("[data-center-amount]");
@@ -94,21 +128,27 @@ if (chart && chart.querySelector(".legend-chip")) {
             item.chip.querySelector("[data-share]").textContent = share > 0 ? `${percent.format(share)}%` : "Dold";
             start += share;
         }
-        const hidden = new Set(items.filter(item => !item.visible).map(item => item.name));
         const selected = new Set(items.filter(item => item.visible).map(item => item.name));
         let shown = 0;
         for (const row of productRows) {
-            row.hidden = hidden.size > 0 && !selected.has(row.dataset.productCategory);
+            row.hidden = filterState.active && !selected.has(row.dataset.productCategory);
             if (!row.hidden) shown++;
         }
         if (productStatus) {
-            productStatus.textContent = hidden.size ? `Visar ${shown} av ${productRows.length} produkter i valda kategorier.` : "";
+            productStatus.textContent = filterState.active ? `Visar ${shown} av ${productRows.length} produkter i valda kategorier.` : "";
         }
         showCenter(null);
     }
 
+    function updateFilter() {
+        for (const item of items) filterState.visibility.set(item.name, item.visible);
+        filterState.active = items.some(item => !item.visible);
+        if (!filterState.active) filterState.visibility.clear();
+        render();
+    }
+
     for (const item of items) {
-        item.chip.addEventListener("click", () => { item.visible = !item.visible; render(); showCenter(item); });
+        item.chip.addEventListener("click", () => { item.visible = !item.visible; updateFilter(); showCenter(item); });
         item.chip.addEventListener("mouseenter", () => showCenter(item));
         item.chip.addEventListener("focus", () => showCenter(item));
         item.chip.addEventListener("mouseleave", () => showCenter(null));
@@ -118,32 +158,82 @@ if (chart && chart.querySelector(".legend-chip")) {
         item.segment.addEventListener("click", () => {
             const onlyThis = items.every(other => other.visible === (other === item));
             for (const other of items) other.visible = onlyThis || other === item;
-            render();
+            updateFilter();
             showCenter(item);
         });
     }
-    chart.querySelector("[data-chart-all]").addEventListener("click", () => { items.forEach(item => { item.visible = true; }); render(); });
-    chart.querySelector("[data-chart-none]").addEventListener("click", () => { items.forEach(item => { item.visible = false; }); render(); });
+    chart.querySelector("[data-chart-all]").addEventListener("click", () => { items.forEach(item => { item.visible = true; }); updateFilter(); });
+    chart.querySelector("[data-chart-none]").addEventListener("click", () => { items.forEach(item => { item.visible = false; }); updateFilter(); });
     chart.querySelector("[data-chart-actions]").hidden = false;
     render();
 }
 
-// Kategorival sparas direkt när en ny kategori väljs; knappen Spara
-// finns kvar som reserv om JavaScript inte är tillgängligt.
 for (const form of root.querySelectorAll(".category-form")) {
     const select = form.querySelector(".category-select");
     const save = form.querySelector(".category-save");
+    const previousValue = select.value;
     save.hidden = true;
-    select.addEventListener("change", () => {
-        select.disabled = true;
-        form.appendChild(Object.assign(document.createElement("input"), { type: "hidden", name: "category", value: select.value }));
-        form.submit();
+    select.disabled = Boolean(categorySaving);
+    select.addEventListener("change", () => form.requestSubmit());
+    form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (categorySaving) return;
+        ++periodSequence;
+        periodRequest?.abort();
+        const body = new FormData(form);
+        const product = body.get("product");
+        const periodControls = document.querySelectorAll(".period-form select, .period-form button");
+        root.querySelectorAll(".category-select").forEach(control => { control.disabled = true; });
+        periodControls.forEach(control => { control.disabled = true; });
+        let saved = false;
+        let rejected = false;
+        categorySaving = (async () => {
+            try {
+                const response = await fetch(form.action, {
+                    method: "POST",
+                    body,
+                    headers: { "X-Requested-With": "XMLHttpRequest" }
+                });
+                rejected = response.status === 400;
+                if (!response.ok || response.headers.get("X-Category-Saved") !== "true")
+                    throw new Error(`Category request failed with status ${response.status}`);
+                saved = true;
+                const html = await response.text();
+                const next = new DOMParser().parseFromString(html, "text/html");
+                const nextChart = next.querySelector("[data-period-results] [data-chart]");
+                const nextProducts = next.querySelector("[data-period-results] .products-panel");
+                const nextExport = next.querySelector("[data-period-results] #export-data");
+                const currentTables = root.querySelectorAll("[data-receipt-items]");
+                const nextTables = next.querySelectorAll("[data-period-results] [data-receipt-items]");
+                if (!nextChart || !nextProducts || !nextExport || currentTables.length !== nextTables.length)
+                    throw new Error("Category response did not contain the expected results.");
+                nextProducts.open = root.querySelector(".products-panel").open;
+                root.querySelector("[data-chart]").replaceWith(document.importNode(nextChart, true));
+                root.querySelector(".products-panel").replaceWith(document.importNode(nextProducts, true));
+                root.querySelector("#export-data").value = nextExport.value;
+                currentTables.forEach((table, index) => table.replaceChildren(...Array.from(nextTables[index].childNodes, node => document.importNode(node, true))));
+                initializeResults(root, filterState);
+                showSaveToast(`Kategorin för ${product} har sparats.`);
+            } catch (error) {
+                console.error("Kunde inte uppdatera kategorivyn", error);
+                if (!saved) select.value = previousValue;
+                showSaveToast(saved
+                    ? "Kategorin sparades, men vyn kunde inte uppdateras. Ladda om sidan."
+                    : rejected ? "Kategorin kunde inte sparas. Ladda om sidan och försök igen."
+                    : "Kategorin kunde inte bekräftas. Kontrollera anslutningen och ladda om sidan innan du försöker igen.", true);
+            }
+        })();
+        await categorySaving;
+        categorySaving = null;
+        root.querySelectorAll(".category-select").forEach(control => { control.disabled = false; });
+        periodControls.forEach(control => { control.disabled = false; });
     });
 }
 
 const exportButton = root.querySelector("#export-button");
 const exportData = root.querySelector("#export-data");
-if (exportButton && exportData) {
+if (exportButton && exportData && !exportButton.dataset.initialized) {
+    exportButton.dataset.initialized = "true";
     exportButton.hidden = false;
     exportButton.addEventListener("click", () => {
         const status = root.querySelector("#export-status");
@@ -176,6 +266,9 @@ let periodRequest;
 
 async function loadPeriod(url, updateHistory = true) {
     if (!periodResults) return;
+    const sequence = ++periodSequence;
+    if (categorySaving) await categorySaving;
+    if (sequence !== periodSequence) return;
 
     const target = new URL(url, window.location.href);
     periodRequest?.abort();
@@ -196,6 +289,9 @@ async function loadPeriod(url, updateHistory = true) {
         const nextResults = nextDocument.querySelector("[data-period-results]");
         if (!nextResults) throw new Error("Period response did not contain results.");
 
+        const currentProducts = periodResults.querySelector(".products-panel");
+        const nextProducts = nextResults.querySelector(".products-panel");
+        if (currentProducts && nextProducts) nextProducts.open = currentProducts.open;
         periodResults.replaceChildren(...Array.from(nextResults.childNodes, node => document.importNode(node, true)));
         if (periodSelect) periodSelect.value = nextDocument.querySelector("#period")?.value ?? "";
         const selectedMonth = target.searchParams.get("period");

@@ -86,6 +86,11 @@ button:disabled { opacity: .65; cursor: wait; }
 .stat.featured small { color: var(--muted); }
 .breakdown-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 24px; margin-bottom: 40px; align-items: start; }
 .chart-panel, .products-panel { margin-bottom: 18px; }
+.products-panel > summary { display: flex; justify-content: space-between; align-items: center; gap: 16px; cursor: pointer; list-style: none; }
+.products-panel > summary::-webkit-details-marker { display: none; }
+.products-panel > summary h3 { margin: 0; }
+.products-panel > summary::after { content: "+"; color: var(--green); font-size: 24px; }
+.products-panel[open] > summary::after { content: "−"; }
 .chart-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .chart-header h3 { margin-bottom: 4px; }
 .chart-header p { margin: 0; }
@@ -128,6 +133,12 @@ td { padding: 12px 8px; border-bottom: 1px solid #edf0ed; }
 .category-save { padding: 3px 10px; font-size: 11px; gap: 0; }
 .category-save[hidden] { display: none; }
 .override-note { color: var(--green); font-size: 11px; font-weight: 600; }
+.toast-container { position: fixed; z-index: 100; right: 18px; bottom: 18px; display: grid; gap: 8px; width: min(360px, calc(100vw - 36px)); pointer-events: none; }
+.save-toast { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; color: #275b3d; background: #e9f3ec; border: 1px solid #cbdccf; border-radius: 10px; box-shadow: 0 6px 20px rgb(26 47 35 / 14%); pointer-events: auto; overflow-wrap: anywhere; }
+.save-toast.error { color: #714c1e; background: #fff3df; border-color: #e6d3ac; }
+.save-toast span { flex: 1; }
+.save-toast button { padding: 0 3px; background: transparent; color: inherit; font-size: 18px; line-height: 1; }
+.save-toast button:hover { background: transparent; }
 .badge { display: inline-block; font-size: 11px; padding: 7px 10px; border-radius: 20px; white-space: nowrap; font-weight: 600; }
 .verified { color: #275b3d; background: #e0eddf; }
 .review { color: #805212; background: #f6e8c8; }

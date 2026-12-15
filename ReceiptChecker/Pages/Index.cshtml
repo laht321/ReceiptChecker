@@ -38,11 +38,11 @@
         </summary>
         <section class="panel upload-panel" aria-labelledby="upload-title">
             <div>
-                <span class="step">01 / IMPORTERA</span>
+                <span class="step">IMPORTERA</span>
                 <h2 id="upload-title">Lägg till dina kvitton</h2>
                 <p>Välj en PDF eller flera på en gång. Vi summerar varor, rabatter och pant.</p>
             </div>
-            <form method="post" enctype="multipart/form-data" id="receipt-form">
+            <form method="post" action="@Url.Content("~/")" asp-antiforgery="true" enctype="multipart/form-data" id="receipt-form">
                 <input type="hidden" asp-for="Period" />
                 <label for="receipts" class="file-label">ICA-kvitton i PDF-format</label>
                 <input id="receipts" asp-for="Uploads" type="file" accept=".pdf,application/pdf" multiple required aria-describedby="upload-help" />
@@ -76,10 +76,10 @@
 @if (Model.StoredCount > 0)
 {
     <section class="panel monthly-panel" aria-labelledby="monthly-title">
-        <span class="step">02 / MÅNADSÖVERSIKT</span>
+        <span class="step">01 / MÅNADSÖVERSIKT</span>
         <h2 id="monthly-title">Utgifter per inköpsmånad</h2>
         <p class="muted">Entydiga datum från tolken används direkt. Bara datum som saknas eller där flera olika datum hittas behöver granskas innan de räknas i månadssummorna.</p>
-        <form method="get" class="period-form">
+        <form method="get" action="@Url.Content("~/")" class="period-form">
             <label for="period">Visa utgifter för</label>
             <select id="period" asp-for="Period">
                 <option value="">Hela perioden</option>
@@ -194,12 +194,13 @@
     </section>
 }
 
+<div class="toast-container" data-toast-container aria-live="polite" aria-relevant="additions"></div>
 <div data-period-results>
 @if (Model.Receipts.Count > 0)
 {
     <section class="results" aria-labelledby="results-title">
         <div class="section-heading">
-            <div><span class="step">03 / ÖVERSIKT</span><h2 id="results-title">Dina utgifter, sammanställda</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "Alla sparade kvitton" : Model.Period == "unknown" ? "Kvitton utan känt datum" : $"Inköpsmånad: {Model.Period}")</p></div>
+            <div><span class="step">02 / ÖVERSIKT</span><h2 id="results-title">Dina utgifter, sammanställda</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "Alla sparade kvitton" : Model.Period == "unknown" ? "Kvitton utan känt datum" : $"Inköpsmånad: {Model.Period}")</p></div>
             <div class="results-actions">
                 <span class="badge @(Model.AllVerified ? "verified" : "review")">@(Model.AllVerified ? "Alla summor stämmer" : "Behöver granskas")</span>
                 <details class="quick-action export-action">
@@ -286,8 +287,8 @@
                 Kategorierna baseras på nyckelord; varor som inte känns igen hamnar under Övrigt / granska.
             </p>
         </section>
-        <section class="panel products-panel" aria-labelledby="products-title">
-            <h3 id="products-title">Dina inköp</h3>
+        <details class="panel products-panel" aria-labelledby="products-title">
+            <summary id="products-title"><h3>Dina inköp</h3></summary>
             <p class="muted">Varorna sorteras efter kostnad. Identiska namn slås ihop, men mängder i olika enheter blandas inte. Du kan ändra kategori för ett exakt produktnamn; valet gäller alla sparade och framtida kvitton.</p>
             <p class="muted filter-status" data-product-filter-status role="status"></p>
             <div class="table-scroll"><table><thead><tr><th>Produkt</th><th>Kvitton</th><th class="number">Belopp</th></tr></thead><tbody>
@@ -295,7 +296,8 @@
             {
                 var isOverridden = Model.CategoryOverrides.ContainsKey(product.Name);
                 <tr data-product-category="@product.Category"><td>@product.Name
-                    <form method="post" asp-page-handler="Category" class="category-form">
+                    <span class="product-category">Artikelnummer: @(product.ArticleNumbers.Count > 0 ? string.Join(", ", product.ArticleNumbers) : "saknas")@(product.ArticleNumberMissing && product.ArticleNumbers.Count > 0 ? " (saknas på vissa kvittorader)" : "")</span>
+                    <form method="post" action="@Url.Content("~/")?handler=Category" asp-antiforgery="true" class="category-form">
                         <input type="hidden" name="product" value="@product.Name" />
                         <input type="hidden" name="period" value="@Model.Period" />
                         <select name="category" class="category-select" aria-label="Kategori för @product.Name">
@@ -321,8 +323,8 @@
                 </td><td>@product.Receipts</td><td class="number">@Money(product.Amount)</td></tr>
             }
             </tbody></table></div>
-        </section>
-        <div class="section-heading"><div><span class="step">04 / GRANSKA DETALJER</span><h2>Kvitto för kvitto</h2><p class="muted">Bekräfta eller rätta datum direkt här; öppna bara kvittodetaljerna när du behöver kontrollera varorna.</p></div></div>
+        </details>
+        <div class="section-heading"><div><span class="step">03 / GRANSKA DETALJER</span><h2>Kvitto för kvitto</h2><p class="muted">Bekräfta eller rätta datum direkt här; öppna bara kvittodetaljerna när du behöver kontrollera varorna.</p></div></div>
         @foreach (var receipt in Model.Receipts)
         {
             var dateLabel = receipt.DateNeedsReview && !receipt.DateReviewed
@@ -337,7 +339,7 @@
                 </div>
                 @if (receipt.DateNeedsReview)
                 {
-                    <form method="post" asp-page-handler="ReviewDate" class="date-review-form">
+                    <form method="post" action="@Url.Content("~/")?handler=ReviewDate" asp-antiforgery="true" class="date-review-form">
                         <input type="hidden" name="receiptHash" value="@receipt.ReceiptHash" />
                         <input type="hidden" name="period" value="@Model.Period" />
                         <label class="date-input-label">Datum på kvittot
@@ -358,7 +360,7 @@
                         <ul class="notice error">@foreach (var warning in receipt.Warnings) { <li>@SwedishText.Warning(warning)</li> }</ul>
                     }
                     <p class="muted">Betalt enligt kvittot: @(receipt.Paid.HasValue ? Money(receipt.Paid.Value) : "Okänt") &middot; Tolkad summa: @Money(receipt.ItemTotal)</p>
-                    <div class="table-scroll"><table><thead><tr><th>Vara</th><th>Kategori</th><th>Mängd</th><th class="number">Belopp</th></tr></thead><tbody>
+                    <div class="table-scroll" data-receipt-items><table><thead><tr><th>Vara</th><th>Kategori</th><th>Mängd</th><th class="number">Belopp</th></tr></thead><tbody>
                     @foreach (var item in receipt.Items)
                     {
                         <tr><td>@item.Name</td><td>@SwedishText.Category(item.Category)</td><td>@item.Quantity.ToString("0.##", swedish) @item.Unit</td><td class="number">@Money(item.Amount)</td></tr>

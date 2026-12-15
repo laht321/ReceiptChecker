@@ -172,6 +172,32 @@ public sealed class ReceiptDateReviewTests : IAsyncLifetime
         Assert.Equal("Unknown", Assert.Single(unknownModel.Receipts).Store);
     }
 
+    [Fact]
+    public async Task Products_PreservesDistinctAndMissingArticleNumbersFromSavedReceipts()
+    {
+        var parser = new ReceiptParser();
+        var first = parser.ParseLines(
+            ["ICA Maxi", "2024-01-10", "Beskrivning Artikelnummer Pris Mängd Summa", "Mjölk 000123 10,00 1,000 st 10,00", "Betalat 10,00"],
+            "first.pdf");
+        var second = parser.ParseLines(
+            ["ICA Maxi", "2024-01-11", "Beskrivning Artikelnummer Pris Mängd Summa", "Mjölk 000123 10,00 1,000 st 10,00", "Mjölk 000456 15,00 1,000 st 15,00", "Betalat 25,00"],
+            "second.pdf");
+        var missing = new Receipt("third.pdf", "ICA Maxi", new DateOnly(2024, 1, 12), 5m,
+            [new ReceiptItem("Mjölk", null, 1, "st", 5m, "Dairy & eggs")], []);
+        await store.AddAsync(new string('i', 64), first, CancellationToken.None);
+        await store.AddAsync(new string('j', 64), second, CancellationToken.None);
+        await store.AddAsync(new string('k', 64), missing, CancellationToken.None);
+
+        var model = CreateIndexModel();
+        await model.OnGetAsync(CancellationToken.None);
+
+        var product = Assert.Single(model.Products);
+        Assert.Equal(new[] { "000123", "000456" }, product.ArticleNumbers);
+        Assert.True(product.ArticleNumberMissing);
+        Assert.Equal(3, product.Receipts);
+        Assert.Equal(40m, product.Amount);
+    }
+
     private IndexModel CreateIndexModel() => new(new ReceiptParser(), store, NullLogger<IndexModel>.Instance);
 
     private static Receipt CreateReceipt(string storeName, DateOnly? date, decimal amount) =>

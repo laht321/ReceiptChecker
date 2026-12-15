@@ -38,11 +38,14 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
     public IEnumerable<(string Name, decimal Amount)> Categories => Receipts.SelectMany(receipt => receipt.Items)
         .GroupBy(item => item.Category).Select(group => (Name: group.Key, Amount: group.Sum(item => item.Amount)))
         .OrderByDescending(group => group.Amount);
-    public IEnumerable<(string Name, string Category, int Receipts, decimal Amount)> Products => Receipts
+    public IEnumerable<(string Name, string Category, int Receipts, decimal Amount, IReadOnlyList<string> ArticleNumbers, bool ArticleNumberMissing)> Products => Receipts
         .SelectMany((receipt, index) => receipt.Items.Select(item => (Item: item, Receipt: index)))
         .Where(entry => entry.Item.Category != "Discounts")
         .GroupBy(entry => (entry.Item.Name, entry.Item.Category))
-        .Select(group => (group.Key.Name, group.Key.Category, group.Select(entry => entry.Receipt).Distinct().Count(), group.Sum(entry => entry.Item.Amount)))
+        .Select(group => (group.Key.Name, group.Key.Category, group.Select(entry => entry.Receipt).Distinct().Count(), group.Sum(entry => entry.Item.Amount),
+            (IReadOnlyList<string>)group.Select(entry => entry.Item.ArticleNumber).Where(number => !string.IsNullOrWhiteSpace(number))
+                .Select(number => number!).Distinct(StringComparer.Ordinal).OrderBy(number => number, StringComparer.Ordinal).ToList(),
+            group.Any(entry => string.IsNullOrWhiteSpace(entry.Item.ArticleNumber))))
         .OrderByDescending(group => group.Item4);
 
     public string ExportJson()
@@ -140,7 +143,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             return Page();
         }
 
-        return RedirectToPage(null, null, string.IsNullOrEmpty(Period) ? null : new { period = Period });
+        return RedirectToOverview();
     }
 
     /// <summary>
@@ -154,13 +157,27 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         if (string.IsNullOrEmpty(product) || product.Length > 200 ||
             (category is not null && !SelectableCategories.Contains(category, StringComparer.Ordinal)))
         {
-            Errors.Add("Kategorin kunde inte sparas. Välj en kategori i listan och försök igen.");
+            const string error = "Kategorin kunde inte sparas. Välj en kategori i listan och försök igen.";
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest") return BadRequest(error);
+            Errors.Add(error);
             await LoadAsync(cancellationToken);
             return Page();
         }
 
         await store.SetCategoryOverrideAsync(product, category, cancellationToken);
-        return RedirectToPage(null, null, string.IsNullOrEmpty(Period) ? null : new { period = Period }, "products-title");
+        if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+        {
+            await LoadAsync(cancellationToken);
+            Response.Headers["X-Category-Saved"] = "true";
+            return Page();
+        }
+        return RedirectToOverview("#products-title");
+    }
+
+    private IActionResult RedirectToOverview(string fragment = "")
+    {
+        var query = string.IsNullOrEmpty(Period) ? "" : QueryString.Create("period", Period).ToUriComponent();
+        return LocalRedirect(Url.Content("~/") + query + fragment);
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
