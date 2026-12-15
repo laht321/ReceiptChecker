@@ -23,6 +23,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
     public List<Receipt> Receipts { get; } = [];
     public List<string> Errors { get; } = [];
     public List<(string Month, int Count, decimal Amount)> Months { get; } = [];
+    public List<(string Month, int Count, decimal Amount)> SuggestedMonths { get; } = [];
     public int UnknownDateCount { get; private set; }
     public int DateReviewCount { get; private set; }
     public int SavedCount { get; private set; }
@@ -89,6 +90,10 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         UnknownDateCount = all.Count(receipt => receipt.DateReviewed && receipt.DateConfirmedUnknown);
         Months.AddRange(all.Where(receipt => receipt.EffectiveDate.HasValue)
             .GroupBy(receipt => receipt.EffectiveDate!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture))
+            .Select(group => (Month: group.Key, Count: group.Count(), Amount: group.Sum(receipt => receipt.ItemTotal)))
+            .OrderByDescending(group => group.Month));
+        SuggestedMonths.AddRange(all.Where(receipt => receipt.DateNeedsReview && !receipt.DateReviewed && receipt.Date.HasValue)
+            .GroupBy(receipt => receipt.Date!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture))
             .Select(group => (Month: group.Key, Count: group.Count(), Amount: group.Sum(receipt => receipt.ItemTotal)))
             .OrderByDescending(group => group.Month));
 

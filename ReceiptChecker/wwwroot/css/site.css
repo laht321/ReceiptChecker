@@ -52,7 +52,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .history-point { fill: var(--paper); stroke: var(--green); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .history-month:hover .history-point, .history-month:focus .history-point, .history-month.selected .history-point { fill: var(--green); r: 5; }
 .history-amount { fill: var(--ink); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; opacity: 0; }
-.history-month:hover .history-amount, .history-month:focus .history-amount, .history-month.selected .history-amount { opacity: 1; }
+.history-month:hover .history-amount, .history-month:focus .history-amount, .history-month.selected .history-amount, .suggested-month .history-amount { opacity: 1; }
+.suggested-history .history-point { fill: #fff7e5; stroke: #b87d20; stroke-dasharray: 3 2; }
 [data-period-results][aria-busy="true"] { opacity: .55; pointer-events: none; }
 .history-label { fill: var(--muted); font-size: 11px; }
 .history-details summary { cursor: pointer; color: var(--green); font-size: 13px; }

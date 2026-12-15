@@ -111,6 +111,19 @@ public sealed class ReceiptDateReviewTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task UnreviewedSuggestedDate_IsAvailableForProvisionalGraphButExcludedFromMonthlyTotals()
+    {
+        var uncertain = CreateReceipt("Uncertain", new DateOnly(2024, 1, 3), 10m) with { DateNeedsReview = true };
+        await store.AddAsync(new string('h', 64), uncertain, CancellationToken.None);
+
+        var model = CreateIndexModel();
+        await model.OnGetAsync(CancellationToken.None);
+
+        Assert.Empty(model.Months);
+        Assert.Equal(("2024-01", 1, 10m), Assert.Single(model.SuggestedMonths));
+    }
+
+    [Fact]
     public async Task MonthlySummary_UsesOnlyReviewedKnownDatesAndFiltersReviewStates()
     {
         var unreviewed = CreateReceipt("Unreviewed", new DateOnly(2024, 1, 3), 10m);

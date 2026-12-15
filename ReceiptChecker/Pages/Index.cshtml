@@ -155,6 +155,38 @@
     </section>
 }
 
+        else if (Model.SuggestedMonths.Count > 0)
+        {
+            var history = Model.SuggestedMonths.OrderBy(month => month.Month, StringComparer.Ordinal).ToList();
+            var maximum = Math.Max(history.Max(month => month.Amount), 0);
+            var minimum = Math.Min(history.Min(month => month.Amount), 0);
+            var range = maximum - minimum;
+            if (range == 0) range = 1;
+            var width = Math.Max(600, history.Count * 100 + 40);
+            var columnWidth = (width - 40m) / history.Count;
+            <figure class="history-chart suggested-history" aria-labelledby="suggested-history-title" aria-describedby="suggested-history-note">
+                <figcaption id="suggested-history-title">Preliminär månadshistorik</figcaption>
+                <div class="history-scroll" tabindex="0" role="region" aria-label="Preliminära datumförslag per månad; rulla i sidled för att visa fler månader">
+                    <svg viewBox="0 0 @width 175" style="min-width: @(width)px" role="img" aria-label="Preliminära månadsbelopp baserade på datum som behöver granskas">
+                        <line class="history-grid" x1="20" y1="30" x2="@(width - 20)" y2="30" />
+                        <line class="history-grid" x1="20" y1="80" x2="@(width - 20)" y2="80" />
+                        <line class="history-baseline" x1="20" y1="130" x2="@(width - 20)" y2="130" />
+                        @for (var index = 0; index < history.Count; index++)
+                        {
+                            var month = history[index];
+                            var center = 20 + (index + 0.5m) * columnWidth;
+                            var pointY = 30 + (maximum - month.Amount) / range * 100;
+                            <g class="suggested-month" aria-label="@($"{month.Month}: {Money(month.Amount)}, preliminärt förslag från {ReceiptCount(month.Count)}")">
+                                <circle class="history-point" cx="@Css(center)" cy="@Css(pointY)" r="5" />
+                                <text class="history-amount" x="@Css(center)" y="@Css(pointY - 12)" text-anchor="middle">@month.Amount.ToString("N0", swedish)</text>
+                                <text class="history-label" x="@Css(center)" y="160" text-anchor="middle">@month.Month</text>
+                            </g>
+                        }
+                    </svg>
+                </div>
+                <p id="suggested-history-note" class="muted">Preliminära datumförslag från kvitton som behöver granskas. Beloppen visas endast som vägledning och ingår inte i månadssummorna. Bekräfta eller rätta datumen på respektive kvitto för att lägga till dem i den vanliga historiken.</p>
+            </figure>
+        }
 <div data-period-results>
 @if (Model.Receipts.Count > 0)
 {
