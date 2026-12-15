@@ -1,0 +1,34 @@
+@page
+@model KivraModel
+@{
+    ViewData["Title"] = "Kivra-förhandsvisning";
+}
+<link rel="stylesheet" href="~/css/kivra.css" asp-append-version="true" />
+<section class="panel kivra-login" data-kivra-login data-start="@Url.Page("/Kivra", "Start")" data-poll="@Url.Page("/Kivra", "Poll")" data-cancel="@Url.Page("/Kivra", "Cancel")" data-preview="@Url.Page("/Kivra", "Preview")">
+    <span class="step">EXPERIMENTELLT TEST</span>
+    <h1>Förhandsvisa kvitton från Kivra</h1>
+    <p>Logga in och välj sedan att hämta en förhandsvisning. Inga kvitton importeras eller sparas ännu. Starta bara BankID om du själv har påbörjat inloggningen.</p>
+    <p>Kivras webbgränssnitt är inte officiellt dokumenterat och kan sluta fungera. Inloggningsuppgifter sparas inte på disk.</p>
+    <noscript><p class="notice error">Inloggningstestet kräver JavaScript.</p></noscript>
+    <form data-kivra-form method="post">@Html.AntiForgeryToken()</form>
+    <button type="button" data-kivra-start>Starta inloggning</button>
+    <div data-kivra-pending hidden>
+        <p>Skanna QR-koden med BankID på en annan enhet, eller öppna BankID på den här telefonen.</p>
+        <img data-kivra-qr alt="QR-kod för BankID" width="240" height="240" />
+        <p><a class="kivra-bankid-link" data-kivra-bankid rel="noreferrer" hidden>Öppna BankID på den här enheten</a></p>
+        <p class="muted">Återvänd manuellt till Kvittokollen efter godkännandet om BankID inte öppnar sidan igen. Dela aldrig QR-koden eller länken.</p>
+        <button type="button" class="chip-action" data-kivra-cancel>Avbryt</button>
+    </div>
+    <div data-kivra-authenticated hidden>
+        <button type="button" data-kivra-preview>Hämta förhandsvisning</button>
+        <button type="button" class="chip-action" data-kivra-end>Avsluta inloggningen</button>
+        <p data-kivra-preview-status role="status" aria-live="polite"></p>
+        <ul data-kivra-list></ul>
+        <button type="button" class="chip-action" data-kivra-more hidden>Hämta fler kvitton</button>
+    </div>
+    <p data-kivra-status role="status" aria-live="polite"></p>
+    <p><a href="@Url.Content("~/")">Tillbaka till översikten</a></p>
+</section>
+@section Scripts {
+    <script src="~/js/kivra.js" asp-append-version="true"></script>
+}
