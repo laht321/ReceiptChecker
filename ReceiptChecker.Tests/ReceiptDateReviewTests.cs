@@ -126,29 +126,37 @@ public sealed class ReceiptDateReviewTests : IAsyncLifetime
     [Fact]
     public async Task MonthlySummary_UsesOnlyReviewedKnownDatesAndFiltersReviewStates()
     {
-        var unreviewed = CreateReceipt("Unreviewed", new DateOnly(2024, 1, 3), 10m);
-        var confirmed = CreateReceipt("Confirmed", new DateOnly(2024, 1, 5), 20m) with { DateReviewed = true };
+        var unreviewed = CreateReceipt("Unreviewed", new DateOnly(2024, 1, 3), 10m) with { DateNeedsReview = true };
+        var trusted = CreateReceipt("Trusted", new DateOnly(2024, 1, 4), 5m);
+        var confirmed = CreateReceipt("Confirmed", new DateOnly(2024, 1, 5), 20m) with
+        {
+            DateNeedsReview = true,
+            DateReviewed = true
+        };
         var corrected = CreateReceipt("Corrected", new DateOnly(2024, 1, 31), 30m) with
         {
+            DateNeedsReview = true,
             CorrectedDate = new DateOnly(2024, 2, 1),
             DateReviewed = true
         };
         var unknown = CreateReceipt("Unknown", new DateOnly(2024, 1, 20), 40m) with
         {
+            DateNeedsReview = true,
             DateReviewed = true,
             DateConfirmedUnknown = true
         };
         await store.AddAsync(new string('c', 64), unreviewed, CancellationToken.None);
-        await store.AddAsync(new string('d', 64), confirmed, CancellationToken.None);
-        await store.AddAsync(new string('e', 64), corrected, CancellationToken.None);
-        await store.AddAsync(new string('f', 64), unknown, CancellationToken.None);
+        await store.AddAsync(new string('d', 64), trusted, CancellationToken.None);
+        await store.AddAsync(new string('e', 64), confirmed, CancellationToken.None);
+        await store.AddAsync(new string('f', 64), corrected, CancellationToken.None);
+        await store.AddAsync(new string('g', 64), unknown, CancellationToken.None);
 
         var model = CreateIndexModel();
         await model.OnGetAsync(CancellationToken.None);
 
         var january = Assert.Single(model.Months.Where(month => month.Month == "2024-01"));
         var february = Assert.Single(model.Months.Where(month => month.Month == "2024-02"));
-        Assert.Equal(20m, january.Amount);
+        Assert.Equal(25m, january.Amount);
         Assert.Equal(30m, february.Amount);
         Assert.Equal(1, model.DateReviewCount);
         Assert.Equal(1, model.UnknownDateCount);
