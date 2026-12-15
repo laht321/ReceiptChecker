@@ -26,26 +26,33 @@
 }
 
 <section class="hero">
-    <span class="eyebrow">KVITTOÖVERSIKT</span>
-    <h1>Få koll på dina matinköp</h1>
-    <p>Samla dina ICA-kvitton från Kivra och se vart pengarna tar vägen.</p>
-</section>
-
-<section class="panel upload-panel" aria-labelledby="upload-title">
-    <div>
-        <span class="step">01 / IMPORTERA</span>
-        <h2 id="upload-title">Lägg till dina kvitton</h2>
-        <p>Välj en PDF eller flera på en gång. Vi summerar varor, rabatter och pant.</p>
+    <div class="hero-copy">
+        <span class="eyebrow">KVITTOÖVERSIKT</span>
+        <h1>Få koll på dina matinköp</h1>
+        <p>Samla dina ICA-kvitton från Kivra och se vart pengarna tar vägen.</p>
     </div>
-    <form method="post" enctype="multipart/form-data" id="receipt-form">
-        <input type="hidden" asp-for="Period" />
-        <label for="receipts" class="file-label">ICA-kvitton i PDF-format</label>
-        <input id="receipts" asp-for="Uploads" type="file" accept=".pdf,application/pdf" multiple required aria-describedby="upload-help" />
-        <p id="upload-help" class="muted">Högst 100 filer &middot; 10 MB per fil &middot; 50 MB totalt</p>
-        <p id="file-status" role="status" class="muted"></p>
-        <button type="submit" id="analyze-button">Analysera kvitton <span aria-hidden="true">&rarr;</span></button>
-    </form>
-    <p class="privacy-note">Tolkade uppgifter sparas lokalt i din köphistorik. PDF-filerna sparas inte. Läs mer under Integritet.</p>
+    <details class="quick-action upload-action">
+        <summary aria-label="Öppna uppladdning av kvitton">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 14v5h14v-5" /></svg>
+            <span>Lägg till kvitton</span>
+        </summary>
+        <section class="panel upload-panel" aria-labelledby="upload-title">
+            <div>
+                <span class="step">01 / IMPORTERA</span>
+                <h2 id="upload-title">Lägg till dina kvitton</h2>
+                <p>Välj en PDF eller flera på en gång. Vi summerar varor, rabatter och pant.</p>
+            </div>
+            <form method="post" enctype="multipart/form-data" id="receipt-form">
+                <input type="hidden" asp-for="Period" />
+                <label for="receipts" class="file-label">ICA-kvitton i PDF-format</label>
+                <input id="receipts" asp-for="Uploads" type="file" accept=".pdf,application/pdf" multiple required aria-describedby="upload-help" />
+                <p id="upload-help" class="muted">Högst 100 filer &middot; 10 MB per fil &middot; 50 MB totalt</p>
+                <p id="file-status" role="status" class="muted"></p>
+                <button type="submit" id="analyze-button">Analysera kvitton <span aria-hidden="true">&rarr;</span></button>
+            </form>
+            <p class="privacy-note">Tolkade uppgifter sparas lokalt i din köphistorik. PDF-filerna sparas inte. Läs mer under Integritet.</p>
+        </section>
+    </details>
 </section>
 
 @if (Model.ImportAttempted)
@@ -180,13 +187,6 @@
                 <p id="suggested-history-note" class="muted">Preliminära datumförslag från kvitton som behöver granskas. Beloppen visas endast som vägledning och ingår inte i månadssummorna. Bekräfta eller rätta datumen på respektive kvitto för att lägga till dem i den vanliga historiken.</p>
             </figure>
         }
-<div data-period-results>
-@if (Model.Receipts.Count > 0)
-{
-    <section class="results" aria-labelledby="results-title">
-        <div class="section-heading">
-            <div><span class="step">03 / ÖVERSIKT</span><h2 id="results-title">Dina utgifter, sammanställda</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "Alla sparade kvitton" : Model.Period == "unknown" ? "Kvitton utan känt datum" : $"Inköpsmånad: {Model.Period}")</p></div>
-            <span class="badge @(Model.AllVerified ? "verified" : "review")">@(Model.AllVerified ? "Alla summor stämmer" : "Behöver granskas")</span>
         @if (Model.UnknownDateCount > 0)
         {
             <p class="muted"><a href="@Url.Content("~/?period=unknown")">Visa @ReceiptCount(Model.UnknownDateCount) markerade som datum okänt</a>.</p>
@@ -194,6 +194,29 @@
     </section>
 }
 
+<div data-period-results>
+@if (Model.Receipts.Count > 0)
+{
+    <section class="results" aria-labelledby="results-title">
+        <div class="section-heading">
+            <div><span class="step">03 / ÖVERSIKT</span><h2 id="results-title">Dina utgifter, sammanställda</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "Alla sparade kvitton" : Model.Period == "unknown" ? "Kvitton utan känt datum" : $"Inköpsmånad: {Model.Period}")</p></div>
+            <div class="results-actions">
+                <span class="badge @(Model.AllVerified ? "verified" : "review")">@(Model.AllVerified ? "Alla summor stämmer" : "Behöver granskas")</span>
+                <details class="quick-action export-action">
+                    <summary aria-label="Öppna JSON-rapport">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8m-8 4h8" /></svg>
+                        <span>JSON-rapport</span>
+                    </summary>
+                    <div class="quick-action-content export-content">
+                        <h3 id="export-title">Dela resultat för kategorigranskning</h3>
+                        <p class="muted">Ladda ner en JSON-sammanfattning och bifoga den i en chatt om du vill ha hjälp att kategorisera varor. Den innehåller produktnamn, artikelnummer, kategorier, mängder och belopp, men inte filnamn, butiksnamn, datum eller betalningsuppgifter. Granska filen innan du delar den; inköpen kan vara känsliga.</p>
+                        <noscript><p class="notice error">Aktivera JavaScript för att ladda ner rapporten.</p></noscript>
+                        <p id="export-status" class="muted" role="status"></p>
+                        <button type="button" id="export-button" hidden>Ladda ner JSON-rapport <span aria-hidden="true">&darr;</span></button>
+                        <textarea id="export-data" hidden>@Model.ExportJson()</textarea>
+                    </div>
+                </details>
+            </div>
         </div>
         <div class="stats">
             <article class="stat featured"><span>Tolkade utgifter</span><strong>@Money(Model.ExtractedTotal)</strong><small>Varor + pant − rabatter</small></article>
@@ -205,16 +228,6 @@
         {
             <p class="notice error">Minst ett kvitto kunde inte stämmas av. Sammanställningen kan vara ofullständig; granska varningarna innan du använder summorna.</p>
         }
-        <section class="panel export-panel" aria-labelledby="export-title">
-            <div>
-                <h3 id="export-title">Dela resultat för kategorigranskning</h3>
-                <p class="muted">Ladda ner en JSON-sammanfattning och bifoga den i en chatt om du vill ha hjälp att kategorisera varor. Den innehåller produktnamn, artikelnummer, kategorier, mängder och belopp, men inte filnamn, butiksnamn, datum eller betalningsuppgifter. Granska filen innan du delar den; inköpen kan vara känsliga.</p>
-                <noscript><p class="notice error">Aktivera JavaScript för att ladda ner rapporten.</p></noscript>
-                <p id="export-status" class="muted" role="status"></p>
-            </div>
-            <button type="button" id="export-button" hidden>Ladda ner JSON-rapport <span aria-hidden="true">&darr;</span></button>
-            <textarea id="export-data" hidden>@Model.ExportJson()</textarea>
-        </section>
         <section class="panel chart-panel" aria-labelledby="category-chart-title" data-chart>
             <div class="chart-header">
                 <div>
