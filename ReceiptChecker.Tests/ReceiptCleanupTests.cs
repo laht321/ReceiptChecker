@@ -146,6 +146,55 @@ public sealed class ReceiptCleanupTests : IAsyncLifetime
             CancellationToken.None, "key1", DateTimeOffset.UtcNow);
         await store.AddAsync(new string('c', 64), Stored("other.pdf", "Bröd", "222") with { Date = new DateOnly(2026, 1, 3) }, CancellationToken.None);
 
+        var (app, client, root) = await StartAsync(ingress);
+        await using var _ = app;
+        using var __ = client;
+        await PageFlowAsync(client, root, first);
+        await app.StopAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Upload_ExplainsSkippedFilesWithoutAskingForReview(bool ingress)
+    {
+        var (app, client, root) = await StartAsync(ingress);
+        await using var _ = app;
+        using var __ = client;
+        var html = await client.GetStringAsync(root);
+        var token = WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
+        var pdf = KivraImportTests.Pdf();
+
+        async Task<string> UploadAsync(params string[] names)
+        {
+            using var form = new MultipartFormDataContent { { new StringContent(token), "__RequestVerificationToken" } };
+            foreach (var name in names)
+            {
+                var file = new ByteArrayContent(pdf);
+                file.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
+                form.Add(file, "Uploads", name);
+            }
+            using var response = await client.PostAsync(root, form);
+            response.EnsureSuccessStatusCode();
+            return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync());
+        }
+
+        var first = await UploadAsync("a.pdf", "kopia.pdf");
+        Assert.Contains("1 kvitto har sparats.", first);
+        Assert.Contains("1 fil fanns redan sparad och hoppades över, så inget räknas två gånger: kopia.pdf.", first);
+        Assert.DoesNotContain("Granska datumförslagen", first);
+        Assert.DoesNotContain("bekräftat datumet", first);   // kvittot har ett entydigt datum
+        Assert.DoesNotContain("role=\"alert\"", first);
+
+        var second = await UploadAsync("igen.pdf");
+        Assert.Contains("Inga nya kvitton sparades.", second);
+        Assert.Contains("hoppades över, så inget räknas två gånger: igen.pdf.", second);
+        Assert.DoesNotContain("role=\"alert\"", second);
+        await app.StopAsync();
+    }
+
+    private async Task<(WebApplication App, HttpClient Client, string Root)> StartAsync(bool ingress)
+    {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             ApplicationName = typeof(IndexModel).Assembly.FullName,
@@ -157,7 +206,7 @@ public sealed class ReceiptCleanupTests : IAsyncLifetime
         if (ingress) builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteOptions>(options => options.AppendTrailingSlash = true);
         builder.Services.AddSingleton<ReceiptStore>();
         builder.Services.AddSingleton<ReceiptParser>();
-        await using var app = builder.Build();
+        var app = builder.Build();
         const string prefix = "/api/hassio_ingress/test-token";
         if (ingress)
         {
@@ -173,10 +222,13 @@ public sealed class ReceiptCleanupTests : IAsyncLifetime
         app.MapRazorPages();
         await app.StartAsync();
         var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
-        using var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = new CookieContainer() }) { BaseAddress = new Uri(address) };
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, CookieContainer = new CookieContainer() }) { BaseAddress = new Uri(address) };
         if (ingress) client.DefaultRequestHeaders.Add("X-Ingress-Path", prefix);
-        var root = (ingress ? prefix : "") + "/";
+        return (app, client, (ingress ? prefix : "") + "/");
+    }
 
+    private async Task PageFlowAsync(HttpClient client, string root, string first)
+    {
         var overview = WebUtility.HtmlDecode(await client.GetStringAsync(root));
         Assert.Contains("2 kvitton ser ut att vara dubbletter", overview);
         Assert.Contains($"href=\"{root}?period=duplicates\"", overview);
@@ -206,7 +258,6 @@ public sealed class ReceiptCleanupTests : IAsyncLifetime
         Assert.Contains("Alla sparade kvitton", after);   // inga dubbletter kvar: alla kvitton visas
         Assert.Contains("other.pdf", after);
         Assert.Equal(2, (await store.GetAllAsync(CancellationToken.None)).Count);
-        await app.StopAsync();
     }
 
     private static Receipt Receipt(string id, string store, int year, int month, int day, decimal paid, TimeOnly? time) =>

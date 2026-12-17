@@ -57,13 +57,22 @@
 
 @if (Model.ImportAttempted)
 {
-    <p class="notice import-status" role="status">@ReceiptCount(Model.SavedCount) har sparats. Granska datumförslagen nedan innan de används i månadssummorna.</p>
+    <section class="notice import-status" role="status">
+        <p>@(Model.SavedCount == 0 ? "Inga nya kvitton sparades." : $"{ReceiptCount(Model.SavedCount)} har sparats.")@if (Model.SavedNeedingReviewCount > 0)
+            {
+                <text> @(Model.SavedNeedingReviewCount == 1 ? "Ett av dem saknar" : $"{Model.SavedNeedingReviewCount} av dem saknar") ett entydigt datum och räknas inte i månadssummorna förrän du <a href="@Url.Content("~/?period=needs-review")">bekräftat datumet</a>.</text>
+            }</p>
+        @if (Model.Skipped.Count > 0)
+        {
+            <p>@(Model.Skipped.Count == 1 ? "1 fil fanns redan sparad och hoppades över" : $"{Model.Skipped.Count} filer fanns redan sparade och hoppades över"), så inget räknas två gånger: @string.Join(", ", Model.Skipped).</p>
+        }
+    </section>
 }
 
 @if (Model.Errors.Count > 0)
 {
     <section class="notice error" role="alert">
-        <h2>Vissa kvitton behöver granskas</h2>
+        <h2>@(Model.ImportAttempted ? "Vissa filer kunde inte läsas" : "Något gick inte att genomföra")</h2>
         <ul>@foreach (var error in Model.Errors) { <li>@error</li> }</ul>
     </section>
 }

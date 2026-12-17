@@ -42,6 +42,7 @@ Gemensam backlogg och triage för Kvittokollen. Agenter (Claude, Copilot m.fl.) 
 
 ## Klart
 
+- 2026-12-17 – Tydligare meddelande efter uppladdning: ber bara om datumgranskning när det behövs och visar redan sparade filer som information, inte som fel.
 - 2026-12-17 – Läsa inköpstid ur PDF-filen när klockslaget står direkt efter datumet; verifierat mot ett riktigt ICA-kvitto.
 - 2026-12-17 – Kategorival per artikelnummer, så att ett val gäller alla förkortade varianter av ett produktnamn.
 - 2026-12-17 – Ta bort enskilda kvitton och flagga troliga dubbletter.

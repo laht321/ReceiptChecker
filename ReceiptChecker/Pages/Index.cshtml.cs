@@ -23,6 +23,10 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
 
     public List<Receipt> Receipts { get; } = [];
     public List<string> Errors { get; } = [];
+    /// <summary>Filer som hoppades över för att de redan var sparade; inget fel och inget att åtgärda.</summary>
+    public List<string> Skipped { get; } = [];
+    /// <summary>Antal nyss sparade kvitton med osäkert eller saknat datum.</summary>
+    public int SavedNeedingReviewCount { get; private set; }
     public List<(string Month, int Count, decimal Amount)> Months { get; } = [];
     public List<(string Month, int Count, decimal Amount)> SuggestedMonths { get; } = [];
     public int UnknownDateCount { get; private set; }
@@ -80,7 +84,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             formatVersion = 1,
             currency = "SEK",
             receiptCount = Receipts.Count,
-            failedOrSkippedFileCount = Errors.Count,
+            failedOrSkippedFileCount = Errors.Count + Skipped.Count,
             receiptsWithWarnings = Receipts.Count(receipt => receipt.Warnings.Count > 0),
             unreconciledReceiptCount = Receipts.Count(receipt => !receipt.IsReconciled),
             extractedTotalSek = ExtractedTotal,
@@ -258,7 +262,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
                 hash = Convert.ToHexString(SHA256.HashData(bytes));
                 if (!hashes.Add(hash))
                 {
-                    Errors.Add($"{name}: Dubblett av PDF-filen hoppades över för att undvika dubbelräkning.");
+                    Skipped.Add(name);
                     continue;
                 }
                 receipt = parser.ParsePdf(bytes, name);
@@ -271,8 +275,12 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
                 Errors.Add($"{name}: {(exception is InvalidDataException ? exception.Message : "PDF-filen kunde inte läsas. Den kan vara skadad, krypterad eller ha ett format som inte stöds.")}");
                 continue;
             }
-            if (await store.AddAsync(hash, receipt, cancellationToken)) SavedCount++;
-            else Errors.Add($"{name}: PDF-filen har redan sparats och hoppades över.");
+            if (await store.AddAsync(hash, receipt, cancellationToken))
+            {
+                SavedCount++;
+                if (receipt.DateNeedsReview) SavedNeedingReviewCount++;
+            }
+            else Skipped.Add(name);
         }
         await LoadAsync(cancellationToken);
         return Page();

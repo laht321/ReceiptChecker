@@ -42,6 +42,8 @@ button:disabled { opacity: .65; cursor: wait; }
 .muted { color: var(--muted); font-size: 13px; margin-top: 10px; }
 .privacy-note { grid-column: 1 / -1; margin: 0; font-size: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
 .import-status { background: #e0eddf; color: var(--ink); }
+.import-status p { margin: 0; }
+.import-status p + p { margin-top: 8px; }
 .date-review-notice { background: #fff7e5; color: #59451d; border: 1px solid #eddfbd; }
 .date-review-notice a { font-weight: 700; }
 .monthly-panel { margin-top: 22px; }
