@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using ReceiptChecker.Models;
@@ -26,10 +27,17 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
     public List<(string Month, int Count, decimal Amount)> SuggestedMonths { get; } = [];
     public int UnknownDateCount { get; private set; }
     public int DateReviewCount { get; private set; }
+    public IReadOnlySet<string> DuplicateIds { get; private set; } = new HashSet<string>();
+    public int DuplicateCount => DuplicateIds.Count;
     public int SavedCount { get; private set; }
+    [BindProperty(SupportsGet = true)]
+    public bool Deleted { get; set; }
     public bool ImportAttempted { get; private set; }
     public int StoredCount { get; private set; }
     public IReadOnlyDictionary<string, string> CategoryOverrides { get; private set; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, string> ArticleCategoryOverrides { get; private set; } = new Dictionary<string, string>();
+    public bool IsCategoryOverridden(string productName, IEnumerable<string> articleNumbers) =>
+        CategoryOverrides.ContainsKey(productName) || articleNumbers.Any(ArticleCategoryOverrides.ContainsKey);
     public IReadOnlyList<string> SelectableCategories { get; } = ReceiptParser.SelectableCategories;
     public decimal ExtractedTotal => Receipts.Sum(receipt => receipt.ItemTotal);
     public decimal PaidTotal => Receipts.Sum(receipt => receipt.Paid ?? 0);
@@ -88,6 +96,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
     {
         var all = await store.GetAllAsync(cancellationToken);
         CategoryOverrides = await store.GetCategoryOverridesAsync(cancellationToken);
+        ArticleCategoryOverrides = await store.GetArticleCategoryOverridesAsync(cancellationToken);
         StoredCount = all.Count;
         DateReviewCount = all.Count(receipt => receipt.DateNeedsReview && !receipt.DateReviewed);
         UnknownDateCount = all.Count(receipt => receipt.DateReviewed && receipt.DateConfirmedUnknown);
@@ -99,8 +108,15 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             .GroupBy(receipt => receipt.Date!.Value.ToString("yyyy-MM", CultureInfo.InvariantCulture))
             .Select(group => (Month: group.Key, Count: group.Count(), Amount: group.Sum(receipt => receipt.ItemTotal)))
             .OrderByDescending(group => group.Month));
+        DuplicateIds = DuplicateFinder.Find(all);
+        // När sista dubbletten tagits bort visas alla kvitton i stället för ett tomt urval.
+        if (Period == "duplicates" && DuplicateIds.Count == 0)
+        {
+            Period = null;
+            ModelState.Remove(nameof(Period));
+        }
 
-        if (!string.IsNullOrEmpty(Period) && Period is not ("unknown" or "needs-review") &&
+        if (!string.IsNullOrEmpty(Period) && Period is not ("unknown" or "needs-review" or "duplicates") &&
             !DateOnly.TryParseExact(Period + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
         {
             Errors.Add("Ogiltig månad har valts. Visar alla kvitton.");
@@ -111,13 +127,36 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
         Receipts.AddRange(all.Where(receipt => string.IsNullOrEmpty(Period) ||
             (Period == "needs-review" ? receipt.DateNeedsReview && !receipt.DateReviewed :
                 Period == "unknown" ? receipt.DateReviewed && receipt.DateConfirmedUnknown :
+                Period == "duplicates" ? DuplicateIds.Contains(receipt.ReceiptHash ?? "") :
                 receipt.EffectiveDate?.ToString("yyyy-MM", CultureInfo.InvariantCulture) == Period))
-            .OrderByDescending(receipt => receipt.EffectiveDate ?? receipt.Date));
+            .OrderByDescending(receipt => receipt.EffectiveDate ?? receipt.Date)
+            .ThenByDescending(receipt => receipt.PurchaseTime));
+    }
+
+    /// <summary>Tar bort ett enskilt kvitto efter att användaren kryssat i bekräftelsen.</summary>
+    public async Task<IActionResult> OnPostDeleteReceiptAsync(string? receiptHash, bool confirm, CancellationToken cancellationToken)
+    {
+        if (!ReceiptStore.IsReceiptId(receiptHash) || !confirm)
+        {
+            Errors.Add(confirm ? "Kvittoidentifieraren är ogiltig. Ladda om sidan och försök igen."
+                : "Kryssa i rutan för att bekräfta att kvittot ska tas bort.");
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+        if (!await store.DeleteReceiptAsync(receiptHash!, cancellationToken))
+        {
+            Errors.Add("Kvittot kunde inte hittas. Det kan redan vara borttaget.");
+            await LoadAsync(cancellationToken);
+            return Page();
+        }
+        var query = new QueryBuilder { { "deleted", "true" } };
+        if (!string.IsNullOrEmpty(Period)) query.Add("period", Period);
+        return LocalRedirect(Url.Content("~/") + query.ToQueryString().ToUriComponent());
     }
 
     public async Task<IActionResult> OnPostReviewDateAsync(string? receiptHash, string? date, bool dateUnknown, CancellationToken cancellationToken)
     {
-        if (receiptHash is null || receiptHash.Length != 64 || !receiptHash.All(Uri.IsHexDigit))
+        if (!ReceiptStore.IsReceiptId(receiptHash))
         {
             Errors.Add("Kvittoidentifieraren är ogiltig. Ladda om sidan och försök igen.");
             await LoadAsync(cancellationToken);
@@ -136,7 +175,7 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             correctedDate = parsedDate;
         }
 
-        if (!await store.SetReceiptDateReviewAsync(receiptHash, correctedDate, dateUnknown, cancellationToken))
+        if (!await store.SetReceiptDateReviewAsync(receiptHash!, correctedDate, dateUnknown, cancellationToken))
         {
             Errors.Add("Kvitto kunde inte hittas. Ladda om sidan och försök igen.");
             await LoadAsync(cancellationToken);
@@ -164,7 +203,11 @@ public class IndexModel(ReceiptParser parser, ReceiptStore store, ILogger<IndexM
             return Page();
         }
 
-        await store.SetCategoryOverrideAsync(product, category, cancellationToken);
+        var articleNumbers = (await store.GetAllAsync(cancellationToken))
+            .SelectMany(receipt => receipt.Items)
+            .Where(item => item.Name == product && !string.IsNullOrWhiteSpace(item.ArticleNumber))
+            .Select(item => item.ArticleNumber!);
+        await store.SetCategoryOverrideAsync(product, articleNumbers, category, cancellationToken);
         if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
         {
             await LoadAsync(cancellationToken);

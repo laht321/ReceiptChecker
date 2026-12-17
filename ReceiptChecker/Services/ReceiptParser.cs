@@ -16,6 +16,7 @@ public sealed class ReceiptParser
     private static readonly Regex Adjustment = new(@"^(?<name>.+?)\s+(?<amount>-\d+[,.]\d{2})$", RegexOptions.None, RegexTimeout);
     private static readonly Regex Paid = new(@"^(?:Betalat|Att betala|Summa att betala|Totalt(?: SEK)?)\s+(?<amount>-?\d+[,.]\d{2})(?:\s*kr)?$", RegexOptions.IgnoreCase, RegexTimeout);
     private static readonly Regex Date = new(@"\b\d{4}-\d{2}-\d{2}\b", RegexOptions.None, RegexTimeout);
+    private static readonly Regex DateWithTime = new(@"\b\d{4}-\d{2}-\d{2},?\s+(?:kl\.?\s*)?(?<hour>[01]\d|2[0-3]):(?<minute>[0-5]\d)(?::[0-5]\d)?\b", RegexOptions.IgnoreCase, RegexTimeout);
 
     public Receipt ParsePdf(byte[] bytes, string fileName)
     {
@@ -61,6 +62,18 @@ public sealed class ReceiptParser
             }
         }
         DateOnly? date = dates.Count > 0 ? dates[0] : null;
+
+        // Klockslaget läses bara när det står direkt efter kvittots enda datum, till exempel
+        // "2026-11-27 22:40", och bara om exakt ett sådant klockslag finns.
+        TimeOnly? time = null;
+        if (dates.Count == 1)
+        {
+            var times = lines.SelectMany(line => DateWithTime.Matches(line))
+                .Select(match => new TimeOnly(int.Parse(match.Groups["hour"].Value, CultureInfo.InvariantCulture),
+                    int.Parse(match.Groups["minute"].Value, CultureInfo.InvariantCulture)))
+                .Distinct().ToList();
+            if (times.Count == 1) time = times[0];
+        }
 
         var items = new List<ReceiptItem>();
         var warnings = new List<string>();
@@ -129,7 +142,8 @@ public sealed class ReceiptParser
 
         return new Receipt(fileName, store, date, paid, items, warnings)
         {
-            DateNeedsReview = dates.Count != 1
+            DateNeedsReview = dates.Count != 1,
+            PurchaseTime = time
         };
     }
 
@@ -146,7 +160,8 @@ public sealed class ReceiptParser
     /// aktuella kategoriregler. Återställd pant läggs efter övriga varor eftersom
     /// den ursprungliga placeringen inte är känd.
     /// </summary>
-    public static Receipt RefreshSaved(Receipt receipt, IReadOnlyDictionary<string, string>? overrides = null)
+    public static Receipt RefreshSaved(Receipt receipt, IReadOnlyDictionary<string, string>? overrides = null,
+        IReadOnlyDictionary<string, string>? articleOverrides = null)
     {
         var items = receipt.Items.ToList();
         var warnings = new List<string>();
@@ -162,12 +177,14 @@ public sealed class ReceiptParser
             warnings.Add(MismatchWarning);
 
         var categorized = ApplyCurrentCategories(items);
-        if (overrides is { Count: > 0 })
+        // Användarens val: artikelnummer går före produktnamn, som går före nyckelordsreglerna.
+        if (overrides is { Count: > 0 } || articleOverrides is { Count: > 0 })
         {
             categorized = categorized.Select(item =>
-                item.Category is not ("Deposits" or "Discounts") && overrides.TryGetValue(item.Name, out var category)
-                    ? item with { Category = category }
-                    : item).ToList();
+                item.Category is ("Deposits" or "Discounts") ? item
+                : item.ArticleNumber is { } article && articleOverrides?.TryGetValue(article, out var byArticle) == true ? item with { Category = byArticle }
+                : overrides?.TryGetValue(item.Name, out var byName) == true ? item with { Category = byName }
+                : item).ToList();
         }
         return receipt with { Items = categorized, Warnings = warnings };
     }

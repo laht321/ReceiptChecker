@@ -68,6 +68,16 @@
     </section>
 }
 
+@if (Model.Deleted)
+{
+    <p class="notice import-status" role="status">Kvittot har tagits bort.</p>
+}
+
+@if (Model.DuplicateCount > 0 && Model.Period != "duplicates")
+{
+    <p class="notice duplicate-notice">@ReceiptCount(Model.DuplicateCount) ser ut att vara dubbletter: samma butik, datum och belopp. <a href="@Url.Content("~/?period=duplicates")">Granska dubbletter</a> och ta bort de kvitton som har sparats två gånger.</p>
+}
+
 @if (Model.DateReviewCount > 0)
 {
     <p class="notice date-review-notice">@ReceiptCount(Model.DateReviewCount) har osäkra datum som behöver granskas. Bekräfta eller rätta datumet mot kvittot; om datumet inte går att fastställa kan du markera det som okänt. <a href="@Url.Content("~/?period=needs-review")">Granska datum</a>. Bara dessa osäkra datum pausas från månadssummorna tills de granskats.</p>
@@ -90,6 +100,10 @@
                 @if (Model.DateReviewCount > 0)
                 {
                     <option value="needs-review">Datum behöver granskas (@Model.DateReviewCount)</option>
+                }
+                @if (Model.DuplicateCount > 0)
+                {
+                    <option value="duplicates">Möjliga dubbletter (@Model.DuplicateCount)</option>
                 }
                 @if (Model.UnknownDateCount > 0)
                 {
@@ -200,7 +214,7 @@
 {
     <section class="results" aria-labelledby="results-title">
         <div class="section-heading">
-            <div><span class="step">02 / ÖVERSIKT</span><h2 id="results-title">Dina utgifter, sammanställda</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "Alla sparade kvitton" : Model.Period == "unknown" ? "Kvitton utan känt datum" : $"Inköpsmånad: {Model.Period}")</p></div>
+            <div><span class="step">02 / ÖVERSIKT</span><h2 id="results-title">Dina utgifter, sammanställda</h2><p class="muted">@(string.IsNullOrEmpty(Model.Period) ? "Alla sparade kvitton" : Model.Period == "unknown" ? "Kvitton utan känt datum" : Model.Period == "needs-review" ? "Kvitton med datum som behöver granskas" : Model.Period == "duplicates" ? "Möjliga dubbletter: samma butik, datum och belopp" : $"Inköpsmånad: {Model.Period}")</p></div>
             <div class="results-actions">
                 <span class="badge @(Model.AllVerified ? "verified" : "review")">@(Model.AllVerified ? "Alla summor stämmer" : "Behöver granskas")</span>
                 <details class="quick-action export-action">
@@ -289,12 +303,12 @@
         </section>
         <details class="panel products-panel" aria-labelledby="products-title">
             <summary id="products-title"><h3>Dina inköp</h3></summary>
-            <p class="muted">Varorna sorteras efter kostnad. Identiska namn slås ihop, men mängder i olika enheter blandas inte. Du kan ändra kategori för ett exakt produktnamn; valet gäller alla sparade och framtida kvitton.</p>
+            <p class="muted">Varorna sorteras efter kostnad. Identiska namn slås ihop, men mängder i olika enheter blandas inte. Du kan ändra kategori för en produkt; valet sparas för produktnamnet och dess artikelnummer och gäller alla sparade och framtida kvitton, även om ICA ändrar namnet på kvittot.</p>
             <p class="muted filter-status" data-product-filter-status role="status"></p>
             <div class="table-scroll"><table><thead><tr><th>Produkt</th><th>Kvitton</th><th class="number">Belopp</th></tr></thead><tbody>
             @foreach (var product in Model.Products)
             {
-                var isOverridden = Model.CategoryOverrides.ContainsKey(product.Name);
+                var isOverridden = Model.IsCategoryOverridden(product.Name, product.ArticleNumbers);
                 <tr data-product-category="@product.Category"><td>@product.Name
                     <span class="product-category">Artikelnummer: @(product.ArticleNumbers.Count > 0 ? string.Join(", ", product.ArticleNumbers) : "saknas")@(product.ArticleNumberMissing && product.ArticleNumbers.Count > 0 ? " (saknas på vissa kvittorader)" : "")</span>
                     <form method="post" action="@Url.Content("~/")?handler=Category" asp-antiforgery="true" class="category-form">
@@ -332,10 +346,12 @@
                 : receipt.DateConfirmedUnknown ? "Inköpsdatum markerat som okänt"
                 : receipt.CorrectedDate.HasValue && receipt.CorrectedDate != receipt.Date ? $"Inköpsdatum: {receipt.CorrectedDate:yyyy-MM-dd} · rättat från {receipt.Date:yyyy-MM-dd}"
                 : $"Inköpsdatum: {receipt.EffectiveDate:yyyy-MM-dd}";
+            if (receipt.PurchaseTime is { } time) dateLabel += " kl. " + time.ToString("HH:mm", CultureInfo.InvariantCulture);
+            var isDuplicate = Model.DuplicateIds.Contains(receipt.ReceiptHash ?? "");
             <article class="panel receipt">
                 <div class="receipt-heading">
                     <span><strong>@receipt.Store</strong><small>@dateLabel &middot; @receipt.FileName</small></span>
-                    <span>@Money(receipt.ItemTotal) <span class="badge @(receipt.IsReconciled ? "verified" : "review")">@(receipt.IsReconciled ? "Stämmer" : "Kontrollera")</span></span>
+                    <span>@Money(receipt.ItemTotal) <span class="badge @(receipt.IsReconciled ? "verified" : "review")">@(receipt.IsReconciled ? "Stämmer" : "Kontrollera")</span>@if (isDuplicate) { <span class="badge duplicate">Möjlig dubblett</span> }</span>
                 </div>
                 @if (receipt.DateNeedsReview)
                 {
@@ -366,6 +382,13 @@
                         <tr><td>@item.Name</td><td>@SwedishText.Category(item.Category)</td><td>@item.Quantity.ToString("0.##", swedish) @item.Unit</td><td class="number">@Money(item.Amount)</td></tr>
                     }
                     </tbody></table></div>
+                    <form method="post" action="@Url.Content("~/")?handler=DeleteReceipt" asp-antiforgery="true" class="delete-receipt-form">
+                        <input type="hidden" name="receiptHash" value="@receipt.ReceiptHash" />
+                        <input type="hidden" name="period" value="@Model.Period" />
+                        <label><input type="checkbox" name="confirm" value="true" required /> Jag vill ta bort det här kvittot</label>
+                        <button type="submit" class="danger">Ta bort kvitto</button>
+                        <small class="muted">Kvittot tas bort permanent. Dina kategorival påverkas inte.</small>
+                    </form>
                 </details>
             </article>
         }

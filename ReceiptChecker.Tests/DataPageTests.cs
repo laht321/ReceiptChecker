@@ -127,7 +127,7 @@ public sealed class DataPageTests : IAsyncLifetime
         await store.AddAsync(new string('a', 64), Receipt("a.pdf"), CancellationToken.None);
         await store.AddAsync(new string('b', 64), Receipt("b.pdf"), CancellationToken.None);
         await store.AddAsync("KIVRA-key1", Receipt("kivra.pdf"), CancellationToken.None, "key1", DateTimeOffset.UtcNow);
-        await store.SetCategoryOverrideAsync("Mjölk", "Dairy", CancellationToken.None);
+        await store.SetCategoryOverrideAsync("Mjölk", [], "Dairy", CancellationToken.None);
     }
 
     private static Receipt Receipt(string fileName) => new(fileName, "ICA", new DateOnly(2026, 1, 2), 10m,

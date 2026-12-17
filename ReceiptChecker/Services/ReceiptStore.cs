@@ -42,6 +42,10 @@ public sealed class ReceiptStore
                 ProductName TEXT PRIMARY KEY NOT NULL,
                 Category TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS ArticleCategoryOverrides (
+                ArticleNumber TEXT PRIMARY KEY NOT NULL,
+                Category TEXT NOT NULL
+            );
             """;
         await command.ExecuteNonQueryAsync();
 
@@ -91,7 +95,7 @@ public sealed class ReceiptStore
             SELECT
                 (SELECT COUNT(*) FROM Receipts WHERE KivraKey IS NULL),
                 (SELECT COUNT(*) FROM Receipts WHERE KivraKey IS NOT NULL),
-                (SELECT COUNT(*) FROM CategoryOverrides);
+                (SELECT COUNT(*) FROM CategoryOverrides) + (SELECT COUNT(*) FROM ArticleCategoryOverrides);
             """;
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         await reader.ReadAsync(cancellationToken);
@@ -125,7 +129,7 @@ public sealed class ReceiptStore
             {
                 await using var categories = connection.CreateCommand();
                 categories.Transaction = transaction;
-                categories.CommandText = "DELETE FROM CategoryOverrides;";
+                categories.CommandText = "DELETE FROM CategoryOverrides; DELETE FROM ArticleCategoryOverrides;";
                 await categories.ExecuteNonQueryAsync(cancellationToken);
             }
             await transaction.CommitAsync(cancellationToken);
@@ -135,6 +139,29 @@ public sealed class ReceiptStore
         await vacuum.ExecuteNonQueryAsync(cancellationToken);
         return deleted;
     }
+
+    /// <summary>Tar bort ett kvitto permanent. Returnerar false om det inte fanns.</summary>
+    public async Task<bool> DeleteReceiptAsync(string receiptId, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Receipts WHERE PdfHash = $id;";
+        command.Parameters.AddWithValue("$id", receiptId);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1) return false;
+        await using var vacuum = connection.CreateCommand();
+        vacuum.CommandText = "VACUUM;";
+        await vacuum.ExecuteNonQueryAsync(cancellationToken);
+        return true;
+    }
+
+    /// <summary>Giltigt kvitto-id: SHA-256 för uppladdade PDF-filer eller KIVRA-{nyckel} för Kivra-kvitton.</summary>
+    public static bool IsReceiptId(string? id) => id switch
+    {
+        null => false,
+        { Length: 64 } => id.All(Uri.IsHexDigit),
+        _ => id.StartsWith("KIVRA-", StringComparison.Ordinal) && KivraReceiptPreviewClient.IsValidKey(id["KIVRA-".Length..])
+    };
 
     /// <summary>Kivra-nycklar för kvitton som redan är importerade.</summary>
     public async Task<HashSet<string>> GetKivraKeysAsync(CancellationToken cancellationToken)
@@ -165,6 +192,7 @@ public sealed class ReceiptStore
     public async Task<List<Receipt>> GetAllAsync(CancellationToken cancellationToken)
     {
         var overrides = await GetCategoryOverridesAsync(cancellationToken);
+        var articleOverrides = await GetArticleCategoryOverridesAsync(cancellationToken);
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
@@ -177,7 +205,7 @@ public sealed class ReceiptStore
                 ?? throw new InvalidDataException("Ett sparat kvitto kunde inte läsas.");
             // Sparade kvitton uppdateras vid varje inläsning (återställd pant, aktuella kategorier,
             // användarval); den lagrade JSON-datan lämnas oförändrad.
-            receipts.Add(ReceiptParser.RefreshSaved(receipt, overrides) with { ReceiptHash = reader.GetString(0) });
+            receipts.Add(ReceiptParser.RefreshSaved(receipt, overrides, articleOverrides) with { ReceiptHash = reader.GetString(0) });
         }
         return receipts;
     }
@@ -231,25 +259,57 @@ public sealed class ReceiptStore
         return overrides;
     }
 
-    /// <summary>Sparar en kategori för ett produktnamn eller tar bort valet om kategorin är null.</summary>
-    public async Task SetCategoryOverrideAsync(string productName, string? category, CancellationToken cancellationToken)
+    /// <summary>Kategorier som användaren valt, kopplade till artikelnummer.</summary>
+    public async Task<Dictionary<string, string>> GetArticleCategoryOverridesAsync(CancellationToken cancellationToken)
     {
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        if (category is null)
+        command.CommandText = "SELECT ArticleNumber, Category FROM ArticleCategoryOverrides;";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var overrides = new Dictionary<string, string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken))
+            overrides[reader.GetString(0)] = reader.GetString(1);
+        return overrides;
+    }
+
+    /// <summary>
+    /// Sparar en kategori för ett produktnamn och för de artikelnummer som produkten har på sparade kvitton,
+    /// eller tar bort valen om kategorin är null. Artikelnumret gör att valet följer med när ICA byter
+    /// produktens tryckta namn; namnet används för rader som saknar artikelnummer.
+    /// </summary>
+    public async Task SetCategoryOverrideAsync(string productName, IEnumerable<string> articleNumbers, string? category, CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken);
+        await using (var command = connection.CreateCommand())
         {
-            command.CommandText = "DELETE FROM CategoryOverrides WHERE ProductName = $name;";
+            command.Transaction = transaction;
+            command.CommandText = category is null
+                ? "DELETE FROM CategoryOverrides WHERE ProductName = $name;"
+                : """
+                  INSERT INTO CategoryOverrides (ProductName, Category) VALUES ($name, $category)
+                  ON CONFLICT(ProductName) DO UPDATE SET Category = excluded.Category;
+                  """;
+            command.Parameters.AddWithValue("$name", productName);
+            command.Parameters.AddWithValue("$category", (object?)category ?? DBNull.Value);
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
-        else
+        foreach (var articleNumber in articleNumbers.Distinct(StringComparer.Ordinal))
         {
-            command.CommandText = """
-                INSERT INTO CategoryOverrides (ProductName, Category) VALUES ($name, $category)
-                ON CONFLICT(ProductName) DO UPDATE SET Category = excluded.Category;
-                """;
-            command.Parameters.AddWithValue("$category", category);
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = category is null
+                ? "DELETE FROM ArticleCategoryOverrides WHERE ArticleNumber = $article;"
+                : """
+                  INSERT INTO ArticleCategoryOverrides (ArticleNumber, Category) VALUES ($article, $category)
+                  ON CONFLICT(ArticleNumber) DO UPDATE SET Category = excluded.Category;
+                  """;
+            command.Parameters.AddWithValue("$article", articleNumber);
+            command.Parameters.AddWithValue("$category", (object?)category ?? DBNull.Value);
+            await command.ExecuteNonQueryAsync(cancellationToken);
         }
-        command.Parameters.AddWithValue("$name", productName);
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 }
