@@ -1,3 +1,9 @@
 .kivra-login { max-width: 700px; margin: 32px auto; }
 .kivra-login img { display: block; max-width: 100%; height: auto; }
 .kivra-bankid-link { display: inline-block; font-weight: 600; }
+.kivra-import { display: grid; gap: 8px; justify-items: start; margin-bottom: 20px; }
+.kivra-import label { font-weight: 600; }
+.kivra-import .muted { margin: 0; }
+.kivra-failures { margin: 0; padding-left: 20px; }
+.kivra-preview { margin-bottom: 16px; }
+.kivra-preview summary { cursor: pointer; margin-bottom: 8px; }

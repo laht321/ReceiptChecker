@@ -27,11 +27,22 @@ dotnet run --project .\ReceiptChecker\ReceiptChecker.csproj --launch-profile htt
 - Jämför tolkade belopp med den tryckta betalsumman och visar olästa rader, saknade summor och avvikelser. En summa som stämmer verifierar bara beräkningen, inte tolkningen av produkter eller kategorier.
 - Hanterar fel för varje fil separat så att giltiga kvitton i samma uppladdning ändå kan analyseras.
 
-## Experimentell Kivra-förhandsvisning
+## Experimentell Kivra-import
 
-Under **Lägg till kvitton** finns en frivillig Kivra-förhandsvisning. Logga in med BankID genom att skanna QR-koden på en annan enhet eller öppna BankID på samma telefon. Återvänd vid behov manuellt till Kvittokollen och välj sedan **Hämta förhandsvisning**. Listan visar ICA-kvitton, inklusive apotek med ICA i namnet, bland högst 500 Kivra-kvitton per sida. Klicka på **Hämta fler kvitton** för nästa sida om det finns fler. Kopior och kvitton i papperskorgen utesluts. Funktionen är experimentell; sidvisning har ännu inte verifierats mot ett riktigt konto. Inga kvitton importeras eller sparas ännu. Funktionen kräver JavaScript och en betrodd installation.
+Under **Lägg till kvitton** finns länken **Hämta kvitton från Kivra**. Logga in med BankID genom att skanna QR-koden på en annan enhet eller öppna BankID på samma telefon, och återvänd vid behov manuellt till Kvittokollen. Välj sedan ett startdatum och klicka på **Importera kvitton**.
 
-Testet använder Kivras odokumenterade webbgränssnitt som kan ändras eller omfattas av villkor. En kortlivad sessionskaka binder försöket till webbläsaren; inloggningsuppgifter lagras endast i serverminnet och kastas vid avslut, avbrott eller när försöket löpt ut efter cirka tre minuter. QR-koder genereras lokalt. Dela aldrig QR-koden eller BankID-länken och godkänn bara en inloggning som du själv har startat.
+- Importen hämtar ICA-kvitton (även apotek med ICA i namnet) från och med startdatumet. Kopior och kvitton i papperskorgen utesluts. Kivras kvittolista är sorterad med nyast först, så hämtningen avbryts när den passerat startdatumet.
+- Första gången föreslås ett år bakåt. Därefter föreslås 30 dagar före det senast importerade Kivra-kvittot, eftersom kvitton kan dyka upp i Kivra efter köpet. Du kan välja ett annat datum.
+- Varje kvitto sparas med sin Kivra-nyckel. Kvitton som redan är importerade hoppas över utan att PDF-filen hämtas igen. Kivra skapar en ny PDF-fil vid varje hämtning, så PDF-kontrollsumman kan inte användas för att känna igen dem.
+- Datum och klockslag hämtas från Kivra och omvandlas till svensk tid; de behöver inte granskas. Varorna läses ur kvittots PDF-fil med samma tolk som vid uppladdning.
+- PDF-filerna hämtas 15 åt gången med en kort paus mellan varje fil; sidan fortsätter automatiskt tills alla är klara och visar sedan hur många som importerades, redan fanns eller inte kunde läsas. Kivra tillåter bara ett tiotal snabba hämtningar i följd. När Kivra säger stopp väntar importen och försöker igen, så en större import kan ta några minuter.
+- **Förhandsvisa kvittolistan** visar listan utan att importera något.
+
+Funktionen kräver JavaScript och en betrodd installation.
+
+**Kvitton som laddats upp manuellt** saknar Kivra-nyckel och känns inte igen av importen; samma köp skulle då räknas två gånger. Om du tidigare laddat upp Kivra-kvitton manuellt: stoppa appen, ta bort databasen enligt avsnittet Integritet nedan (eller töm tabellen `Receipts` och behåll `CategoryOverrides` för att spara dina kategorival), starta appen igen och importera från Kivra. Appen tar aldrig bort data automatiskt.
+
+Importen använder Kivras odokumenterade webbgränssnitt som kan ändras eller omfattas av villkor. En sessionskaka binder inloggningen till webbläsaren. BankID ska godkännas inom tre minuter; därefter gäller inloggningen i 15 minuter efter senaste användning, men högst två timmar. Inloggningsuppgifter lagras endast i serverminnet och kastas vid avslut, avbrott eller när inloggningen löpt ut. QR-koder genereras lokalt. Dela aldrig QR-koden eller BankID-länken och godkänn bara en inloggning som du själv har startat.
 
 ## Kvittoformat och begränsningar
 

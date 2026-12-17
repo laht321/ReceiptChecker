@@ -10,6 +10,8 @@ public sealed record Receipt(string FileName, string Store, DateOnly? Date, deci
 {
     [JsonIgnore]
     public string? ReceiptHash { get; init; }
+    /// <summary>Inköpstid i svensk tid, när den är känd (från Kivra).</summary>
+    public TimeOnly? PurchaseTime { get; init; }
     public DateOnly? CorrectedDate { get; init; }
     public bool DateNeedsReview { get; init; }
     public bool DateReviewed { get; init; }

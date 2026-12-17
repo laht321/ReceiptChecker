@@ -7,11 +7,42 @@ using ReceiptChecker.Services;
 namespace ReceiptChecker.Pages;
 
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class KivraModel(KivraLoginService login, ILogger<KivraModel> logger) : PageModel
+public class KivraModel(KivraLoginService login, KivraImporter importer, ReceiptStore store, ILogger<KivraModel> logger) : PageModel
 {
     private const string CookieName = "kvittokollen.kivra";
 
-    public void OnGet() { }
+    public DateOnly SuggestedSince { get; private set; }
+    public DateOnly Today { get; private set; }
+    public bool HasImported { get; private set; }
+
+    public async Task OnGetAsync(CancellationToken cancellationToken)
+    {
+        var latest = await store.GetLatestKivraPurchaseAsync(cancellationToken);
+        Today = KivraTime.Today();
+        HasImported = latest is not null;
+        SuggestedSince = KivraImporter.SuggestSince(latest, Today);
+    }
+
+    public async Task<IActionResult> OnPostImportAsync(string? since, CancellationToken cancellationToken)
+    {
+        var id = Request.Cookies[CookieName];
+        if (id is null) return BadRequest(new { error = "Inloggningen har gått ut. Starta ett nytt försök." });
+        if (!DateOnly.TryParseExact(since, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var sinceDate) ||
+            sinceDate < KivraImporter.EarliestSince || sinceDate > KivraTime.Today())
+            return BadRequest(new { error = "Välj ett giltigt startdatum som inte ligger i framtiden." });
+        try
+        {
+            return new JsonResult(await login.UseSessionAsync(id, (session, token) => importer.ImportAsync(session, sinceDate, token), cancellationToken));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or InvalidDataException or JsonException or InvalidOperationException)
+        {
+            logger.LogWarning("Kivra-importen avbröts ({FailureType}).", exception.GetType().Name);
+            return StatusCode(502, new { error = exception is InvalidOperationException
+                ? exception.Message
+                : "Kvittona kunde inte hämtas från Kivra. Kontrollera inloggningen och försök igen." });
+        }
+    }
 
     public async Task<IActionResult> OnPostStartAsync(CancellationToken cancellationToken)
     {
@@ -94,8 +125,8 @@ public class KivraModel(KivraLoginService login, ILogger<KivraModel> logger) : P
         Secure = Request.IsHttps,
         SameSite = SameSiteMode.Lax,
         IsEssential = true,
-        Path = Request.PathBase.HasValue ? Request.PathBase.Value + "/" : "/",
-        MaxAge = TimeSpan.FromMinutes(3)
+        // Sessionskaka utan fast livslängd: servern avgör när inloggningen gått ut.
+        Path = Request.PathBase.HasValue ? Request.PathBase.Value + "/" : "/"
     };
 
     private void ClearCookie() => Response.Cookies.Delete(CookieName, CookieOptions());

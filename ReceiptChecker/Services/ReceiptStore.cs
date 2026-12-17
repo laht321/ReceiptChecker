@@ -36,17 +36,67 @@ public sealed class ReceiptStore
             );
             """;
         await command.ExecuteNonQueryAsync();
+
+        // Kivra-kolumner läggs till i befintliga databaser. Kivra skapar en ny PDF vid varje hämtning,
+        // så kvittots Kivra-nyckel (inte PDF-kontrollsumman) avgör om det redan är importerat.
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using (var info = connection.CreateCommand())
+        {
+            info.CommandText = "PRAGMA table_info(Receipts);";
+            await using var reader = await info.ExecuteReaderAsync();
+            while (await reader.ReadAsync()) columns.Add(reader.GetString(1));
+        }
+        await using var migrate = connection.CreateCommand();
+        migrate.CommandText =
+            (columns.Contains("KivraKey") ? "" : "ALTER TABLE Receipts ADD COLUMN KivraKey TEXT NULL;") +
+            (columns.Contains("KivraPurchasedAt") ? "" : "ALTER TABLE Receipts ADD COLUMN KivraPurchasedAt TEXT NULL;") +
+            "CREATE UNIQUE INDEX IF NOT EXISTS IX_Receipts_KivraKey ON Receipts (KivraKey) WHERE KivraKey IS NOT NULL;";
+        await migrate.ExecuteNonQueryAsync();
     }
 
-    public async Task<bool> AddAsync(string hash, Receipt receipt, CancellationToken cancellationToken)
+    /// <summary>Sparar ett kvitto. Returnerar false om PDF-kontrollsumman eller Kivra-nyckeln redan finns.</summary>
+    public async Task<bool> AddAsync(string hash, Receipt receipt, CancellationToken cancellationToken,
+        string? kivraKey = null, DateTimeOffset? kivraPurchasedAt = null)
     {
         await using var connection = new SqliteConnection(connectionString);
         await connection.OpenAsync(cancellationToken);
         await using var command = connection.CreateCommand();
-        command.CommandText = "INSERT INTO Receipts (PdfHash, ReceiptJson) VALUES ($hash, $receipt) ON CONFLICT(PdfHash) DO NOTHING;";
+        command.CommandText = """
+            INSERT INTO Receipts (PdfHash, ReceiptJson, KivraKey, KivraPurchasedAt)
+            VALUES ($hash, $receipt, $kivraKey, $kivraPurchasedAt) ON CONFLICT DO NOTHING;
+            """;
         command.Parameters.AddWithValue("$hash", hash);
         command.Parameters.AddWithValue("$receipt", JsonSerializer.Serialize(receipt));
+        command.Parameters.AddWithValue("$kivraKey", (object?)kivraKey ?? DBNull.Value);
+        command.Parameters.AddWithValue("$kivraPurchasedAt",
+            kivraPurchasedAt is { } at ? at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) : DBNull.Value);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    /// <summary>Kivra-nycklar för kvitton som redan är importerade.</summary>
+    public async Task<HashSet<string>> GetKivraKeysAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT KivraKey FROM Receipts WHERE KivraKey IS NOT NULL;";
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        while (await reader.ReadAsync(cancellationToken)) keys.Add(reader.GetString(0));
+        return keys;
+    }
+
+    /// <summary>Inköpstiden (UTC) för det senaste importerade Kivra-kvittot, eller null om inget finns.</summary>
+    public async Task<DateTimeOffset?> GetLatestKivraPurchaseAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT MAX(KivraPurchasedAt) FROM Receipts WHERE KivraPurchasedAt IS NOT NULL;";
+        return await command.ExecuteScalarAsync(cancellationToken) is string value &&
+            DateTimeOffset.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var latest)
+            ? latest.ToUniversalTime() : null;
     }
 
     public async Task<List<Receipt>> GetAllAsync(CancellationToken cancellationToken)

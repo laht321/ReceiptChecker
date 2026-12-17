@@ -8,12 +8,26 @@ namespace ReceiptChecker.Services;
 
 public sealed record KivraLoginStatus(string State, string? QrCode = null, string? AutoStartToken = null);
 
+/// <summary>En inloggad Kivra-session. Används bara medan sessionens lås hålls.</summary>
+public sealed class KivraSession(HttpClient client, string accessToken, string actorKey)
+{
+    public HttpClient Client { get; } = client;
+    public string AccessToken { get; } = accessToken;
+    public string ActorKey { get; } = actorKey;
+    /// <summary>Kvitton som inte gick att importera under sessionen; hoppas över i följande omgångar.</summary>
+    public HashSet<string> FailedKeys { get; } = new(StringComparer.Ordinal);
+}
+
 public sealed class KivraLoginService : IDisposable
 {
     private const string ClientId = "14085255171411300228f14dceae786da5a00285fe";
     private const string RedirectUri = "https://inbox.kivra.com/auth/kivra/return";
     private static readonly Uri ApiBase = new("https://app.api.kivra.com");
+    // BankID ska godkännas inom tre minuter. En inloggad session lever sedan 15 minuter efter senaste
+    // användning, men högst två timmar, så att en större import hinner bli klar.
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(3);
+    private static readonly TimeSpan SessionIdle = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan SessionMax = TimeSpan.FromHours(2);
     private readonly Dictionary<string, Order> orders = new(StringComparer.Ordinal);
     private readonly LockHandle sync = new();
     private readonly Timer timer;
@@ -95,7 +109,7 @@ public sealed class KivraLoginService : IDisposable
                 Remove(id, order);
                 return new KivraLoginStatus("expired");
             }
-            if (order.AccessToken is not null) return new KivraLoginStatus("complete");
+            if (order.Session is not null) return new KivraLoginStatus("complete");
             using var response = await order.Client.GetAsync(order.PollUri!, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             response.EnsureSuccessStatusCode();
             var json = await ReadJsonAsync(response, cancellationToken);
@@ -123,8 +137,9 @@ public sealed class KivraLoginService : IDisposable
             using var tokenResponse = await order.Client.SendAsync(tokenRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             tokenResponse.EnsureSuccessStatusCode();
             var token = await ReadJsonAsync(tokenResponse, cancellationToken);
-            order.AccessToken = RequiredString(token, "access_token", 16384);
-            order.ActorKey = ActorKey(RequiredString(token, "id_token", 16384));
+            var accessToken = RequiredString(token, "access_token", 16384);
+            order.Session = new KivraSession(order.Client, accessToken, ActorKey(RequiredString(token, "id_token", 16384)));
+            order.ExpiresAt = DateTimeOffset.UtcNow.Add(SessionIdle);
             order.Code = null;
             order.QrCode = null;
             order.AutoStartToken = null;
@@ -142,7 +157,12 @@ public sealed class KivraLoginService : IDisposable
         }
     }
 
-    public async Task<KivraPreviewResult> PreviewAsync(string id, CancellationToken cancellationToken, int offset = 0)
+    public Task<KivraPreviewResult> PreviewAsync(string id, CancellationToken cancellationToken, int offset = 0) =>
+        UseSessionAsync(id, (session, token) =>
+            KivraReceiptPreviewClient.FetchAsync(session.Client, session.AccessToken, session.ActorKey, offset, token), cancellationToken);
+
+    /// <summary>Kör <paramref name="action"/> med webbläsarens inloggade session och förlänger sessionen efteråt.</summary>
+    public async Task<T> UseSessionAsync<T>(string id, Func<KivraSession, CancellationToken, Task<T>> action, CancellationToken cancellationToken)
     {
         Order? order;
         lock (sync) orders.TryGetValue(id, out order);
@@ -153,9 +173,15 @@ public sealed class KivraLoginService : IDisposable
             lock (sync)
                 if (!orders.TryGetValue(id, out var current) || current != order)
                     throw new InvalidOperationException("Inloggningen har gått ut. Starta ett nytt försök.");
-            if (DateTimeOffset.UtcNow >= order.ExpiresAt || order.AccessToken is null || order.ActorKey is null)
+            if (DateTimeOffset.UtcNow >= order.ExpiresAt || order.Session is null)
                 throw new InvalidOperationException("Inloggningen har gått ut eller är inte klar. Starta ett nytt försök.");
-            return await KivraReceiptPreviewClient.FetchAsync(order.Client, order.AccessToken, order.ActorKey, offset, cancellationToken);
+            try { return await action(order.Session, cancellationToken); }
+            finally
+            {
+                var extended = DateTimeOffset.UtcNow.Add(SessionIdle);
+                var cap = order.StartedAt.Add(SessionMax);
+                order.ExpiresAt = extended < cap ? extended : cap;
+            }
         }
         finally { order.Gate.Release(); }
     }
@@ -292,13 +318,13 @@ public sealed class KivraLoginService : IDisposable
     {
         public HttpClient Client { get; } = client;
         public string Verifier { get; } = verifier;
-        public DateTimeOffset ExpiresAt { get; } = DateTimeOffset.UtcNow.Add(Lifetime);
+        public DateTimeOffset StartedAt { get; } = DateTimeOffset.UtcNow;
+        public DateTimeOffset ExpiresAt { get; set; } = DateTimeOffset.UtcNow.Add(Lifetime);
         public SemaphoreSlim Gate { get; } = new(1, 1);
         public string? Code { get; set; }
         public Uri? PollUri { get; set; }
         public string? QrCode { get; set; }
         public string? AutoStartToken { get; set; }
-        public string? AccessToken { get; set; }
-        public string? ActorKey { get; set; }
+        public KivraSession? Session { get; set; }
     }
 }

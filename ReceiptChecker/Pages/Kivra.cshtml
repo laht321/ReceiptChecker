@@ -1,15 +1,16 @@
 @page
 @model KivraModel
+@using ReceiptChecker.Services
 @{
-    ViewData["Title"] = "Kivra-förhandsvisning";
+    ViewData["Title"] = "Hämta kvitton från Kivra";
 }
 <link rel="stylesheet" href="~/css/kivra.css" asp-append-version="true" />
-<section class="panel kivra-login" data-kivra-login data-start="@Url.Page("/Kivra", "Start")" data-poll="@Url.Page("/Kivra", "Poll")" data-cancel="@Url.Page("/Kivra", "Cancel")" data-preview="@Url.Page("/Kivra", "Preview")">
-    <span class="step">EXPERIMENTELLT TEST</span>
-    <h1>Förhandsvisa kvitton från Kivra</h1>
-    <p>Logga in och välj sedan att hämta en förhandsvisning. Inga kvitton importeras eller sparas ännu. Starta bara BankID om du själv har påbörjat inloggningen.</p>
+<section class="panel kivra-login" data-kivra-login data-start="@Url.Page("/Kivra", "Start")" data-poll="@Url.Page("/Kivra", "Poll")" data-cancel="@Url.Page("/Kivra", "Cancel")" data-preview="@Url.Page("/Kivra", "Preview")" data-import="@Url.Page("/Kivra", "Import")" data-overview="@Url.Content("~/")">
+    <span class="step">EXPERIMENTELLT</span>
+    <h1>Hämta kvitton från Kivra</h1>
+    <p>Logga in med BankID och importera dina ICA-kvitton från ett valt datum. Kvitton som redan är importerade hoppas över utan att hämtas igen. Starta bara BankID om du själv har påbörjat inloggningen.</p>
     <p>Kivras webbgränssnitt är inte officiellt dokumenterat och kan sluta fungera. Inloggningsuppgifter sparas inte på disk.</p>
-    <noscript><p class="notice error">Inloggningstestet kräver JavaScript.</p></noscript>
+    <noscript><p class="notice error">Kivra-inloggningen kräver JavaScript.</p></noscript>
     <form data-kivra-form method="post">@Html.AntiForgeryToken()</form>
     <button type="button" data-kivra-start>Starta inloggning</button>
     <div data-kivra-pending hidden>
@@ -20,11 +21,25 @@
         <button type="button" class="chip-action" data-kivra-cancel>Avbryt</button>
     </div>
     <div data-kivra-authenticated hidden>
-        <button type="button" data-kivra-preview>Hämta förhandsvisning</button>
+        <div class="kivra-import">
+            <label for="kivra-since">Importera kvitton från och med</label>
+            <input type="date" id="kivra-since" data-kivra-since value="@Model.SuggestedSince.ToString("yyyy-MM-dd")" min="@KivraImporter.EarliestSince.ToString("yyyy-MM-dd")" max="@Model.Today.ToString("yyyy-MM-dd")" required />
+            <p class="muted">@(Model.HasImported
+                ? $"Förvalt: {KivraImporter.OverlapDays} dagar före ditt senast importerade Kivra-kvitto, eftersom kvitton kan dyka upp i Kivra i efterhand."
+                : "Förvalt: ett år bakåt. Välj ett tidigare datum om du vill hämta äldre kvitton.")</p>
+            <button type="button" data-kivra-import>Importera kvitton</button>
+            <p data-kivra-import-status role="status" aria-live="polite"></p>
+            <ul class="kivra-failures" data-kivra-failures hidden></ul>
+            <p data-kivra-done hidden><a href="@Url.Content("~/")">Visa översikten</a></p>
+        </div>
+        <details class="kivra-preview">
+            <summary>Förhandsvisa kvittolistan</summary>
+            <button type="button" class="chip-action" data-kivra-preview>Hämta förhandsvisning</button>
+            <p data-kivra-preview-status role="status" aria-live="polite"></p>
+            <ul data-kivra-list></ul>
+            <button type="button" class="chip-action" data-kivra-more hidden>Hämta fler kvitton</button>
+        </details>
         <button type="button" class="chip-action" data-kivra-end>Avsluta inloggningen</button>
-        <p data-kivra-preview-status role="status" aria-live="polite"></p>
-        <ul data-kivra-list></ul>
-        <button type="button" class="chip-action" data-kivra-more hidden>Hämta fler kvitton</button>
     </div>
     <p data-kivra-status role="status" aria-live="polite"></p>
     <p><a href="@Url.Content("~/")">Tillbaka till översikten</a></p>

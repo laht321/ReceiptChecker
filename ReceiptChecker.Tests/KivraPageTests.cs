@@ -27,8 +27,14 @@ public sealed class KivraPageTests
         builder.WebHost.UseUrls("http://127.0.0.1:0");
         builder.Services.AddRazorPages();
         builder.Services.AddSingleton(new KivraLoginService(() => new FakeHandler()));
+        var databaseDirectory = Path.Combine(Path.GetTempPath(), "ReceiptChecker.Tests", Guid.NewGuid().ToString("N"));
+        builder.Configuration["ReceiptDatabasePath"] = Path.Combine(databaseDirectory, "receipts.db");
+        builder.Services.AddSingleton<ReceiptParser>();
+        builder.Services.AddSingleton<ReceiptStore>();
+        builder.Services.AddSingleton<KivraImporter>();
         if (ingress) builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteOptions>(options => options.AppendTrailingSlash = true);
         await using var app = builder.Build();
+        await app.Services.GetRequiredService<ReceiptStore>().InitializeAsync();
         const string prefix = "/api/hassio_ingress/test-token";
         if (ingress)
         {
@@ -60,6 +66,8 @@ public sealed class KivraPageTests
         var poll = Attribute(html, "data-poll");
         var cancel = Attribute(html, "data-cancel");
         var preview = Attribute(html, "data-preview");
+        var import = Attribute(html, "data-import");
+        Assert.Matches("data-kivra-since value=\"\\d{4}-\\d{2}-\\d{2}\"", html);
         if (ingress)
         {
             Assert.StartsWith(prefix + "/", start);
@@ -101,17 +109,33 @@ public sealed class KivraPageTests
         Assert.True(ownPreview.Headers.CacheControl!.NoStore);
         using var previewJson = JsonDocument.Parse(await ownPreview.Content.ReadAsStringAsync());
         Assert.Equal("ICA Test", previewJson.RootElement.GetProperty("receipts")[0].GetProperty("store").GetString());
+        using var badSince = await first.PostAsync(import, Form(token, ("since", "2999-01-01")));
+        Assert.Equal(HttpStatusCode.BadRequest, badSince.StatusCode);
+        using var otherImport = await second.PostAsync(import, Form(Token(secondHtml), ("since", "2024-01-01")));
+        Assert.Equal(HttpStatusCode.BadRequest, otherImport.StatusCode);
+        using var ownImport = await first.PostAsync(import, Form(token, ("since", "2024-01-01")));
+        ownImport.EnsureSuccessStatusCode();
+        using var importJson = JsonDocument.Parse(await ownImport.Content.ReadAsStringAsync());
+        Assert.Equal(0, importJson.RootElement.GetProperty("imported").GetInt32());
+        Assert.Equal(1, importJson.RootElement.GetProperty("unsupported").GetInt32());
         using var cancelled = await first.PostAsync(cancel, Form(token));
         cancelled.EnsureSuccessStatusCode();
         using var afterCancel = await first.PostAsync(poll, Form(token));
         using var afterJson = JsonDocument.Parse(await afterCancel.Content.ReadAsStringAsync());
         Assert.Equal("expired", afterJson.RootElement.GetProperty("state").GetString());
         await app.StopAsync();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        Directory.Delete(databaseDirectory, recursive: true);
     }
 
     private static string Attribute(string html, string name) => WebUtility.HtmlDecode(Regex.Match(html, name + "=\"([^\"]+)\"").Groups[1].Value);
     private static string Token(string html) => WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);
-    private static FormUrlEncodedContent Form(string token) => new(new Dictionary<string, string> { ["__RequestVerificationToken"] = token });
+    private static FormUrlEncodedContent Form(string token, params (string Name, string Value)[] fields)
+    {
+        var values = new Dictionary<string, string> { ["__RequestVerificationToken"] = token };
+        foreach (var (name, value) in fields) values[name] = value;
+        return new(values);
+    }
 
     private sealed class FakeHandler : HttpMessageHandler
     {

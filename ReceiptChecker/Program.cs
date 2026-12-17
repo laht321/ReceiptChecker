@@ -19,6 +19,7 @@ if (builder.Configuration.GetValue<bool>("HomeAssistantIngress"))
 builder.Services.AddSingleton<ReceiptParser>();
 builder.Services.AddSingleton<ReceiptStore>();
 builder.Services.AddSingleton<KivraLoginService>();
+builder.Services.AddSingleton<KivraImporter>();
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(options =>
     options.MultipartBodyLengthLimit = 51 * 1024 * 1024);
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 51 * 1024 * 1024);
