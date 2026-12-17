@@ -1,0 +1,40 @@
+@page
+@model DataModel
+@using ReceiptChecker.Services
+@{
+    ViewData["Title"] = "Sparad data";
+    string ReceiptCount(int count) => count == 1 ? "1 kvitto" : $"{count} kvitton";
+    string ChoiceCount(int count) => count == 1 ? "1 kategorival" : $"{count} kategorival";
+}
+<section class="panel data-page">
+    <span class="step">SPARAD DATA</span>
+    <h1>Ta bort sparade kvitton</h1>
+
+    @if (Model.Removed is { } removed)
+    {
+        <p class="notice import-status" role="status">@ReceiptCount(removed) togs bort@(Model.CategoriesRemoved ? ", liksom alla kategorival" : "").</p>
+    }
+    @if (Model.Error is not null)
+    {
+        <p class="notice error" role="alert">@Model.Error</p>
+    }
+
+    <p>Databasen innehåller <strong>@ReceiptCount(Model.Counts.Receipts)</strong>: @ReceiptCount(Model.Counts.Uploaded) uppladdade som PDF och @ReceiptCount(Model.Counts.Kivra) importerade från Kivra. Du har också gjort @ChoiceCount(Model.Counts.CategoryOverrides).</p>
+    <p>Borttagningen är permanent och kan inte ångras. Säkerhetskopiera databasen först om du vill kunna återställa den.</p>
+
+    <form method="post" action="@Url.Page("/Data")" asp-antiforgery="true" class="data-form">
+        <fieldset>
+            <legend>Vilka kvitton ska tas bort?</legend>
+            <label><input type="radio" name="scope" value="@ReceiptDeleteScope.Uploaded" required /> Uppladdade kvitton (@ReceiptCount(Model.Counts.Uploaded))</label>
+            <small class="muted">Använd detta innan du importerar från Kivra om du tidigare laddat upp samma kvitton manuellt; annars räknas de två gånger.</small>
+            <label><input type="radio" name="scope" value="@ReceiptDeleteScope.Kivra" /> Kvitton från Kivra (@ReceiptCount(Model.Counts.Kivra))</label>
+            <label><input type="radio" name="scope" value="@ReceiptDeleteScope.All" /> Alla kvitton (@ReceiptCount(Model.Counts.Receipts))</label>
+        </fieldset>
+        <label class="data-checkbox"><input type="checkbox" name="includeCategories" value="true" /> Ta även bort mina kategorival (@ChoiceCount(Model.Counts.CategoryOverrides))</label>
+        <small class="muted">Kategorival gäller produktnamn och används även för kvitton du importerar senare. Behåll dem om du ska importera igen.</small>
+        <label for="data-confirmation">Skriv <strong>@DataModel.ConfirmationWord</strong> för att bekräfta</label>
+        <input type="text" id="data-confirmation" name="confirmation" autocomplete="off" required pattern="[Rr][Aa][Dd][Ee][Rr][Aa]" />
+        <button type="submit" class="danger">Ta bort permanent</button>
+    </form>
+    <p><a href="@Url.Content("~/")">Tillbaka till översikten</a></p>
+</section>

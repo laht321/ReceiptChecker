@@ -167,6 +167,16 @@ td { padding: 12px 8px; border-bottom: 1px solid #edf0ed; }
 .privacy-page { max-width: 850px; margin: 34px auto; }
 .privacy-page h1 { font-size: 34px; }
 .privacy-page h2 { margin-top: 32px; }
+.data-page { max-width: 700px; margin: 34px auto; }
+.data-form { display: grid; gap: 8px; justify-items: start; margin: 20px 0; }
+.data-form fieldset { display: grid; gap: 6px; margin-bottom: 12px; }
+.data-form legend { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.data-form label { display: flex; gap: 8px; align-items: center; }
+.data-form small { margin: -4px 0 6px 24px; }
+.data-form .data-checkbox + small { margin-left: 24px; }
+.data-form input[type=text] { padding: 8px 10px; border: 1px solid #9cab9d; border-radius: 6px; }
+button.danger { background: #9e2a2b; margin-top: 8px; }
+button.danger:hover { background: #7f1f20; }
 @media (max-width: 900px) { .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .breakdown-grid { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .chart-header { flex-direction: column; } .chart-body { grid-template-columns: 1fr; justify-items: center; gap: 24px; } .chart-legend { width: 100%; } }
 @media (max-width: 600px) { .container { padding-left: 18px; padding-right: 18px; } .site-header { align-items: flex-start; } .site-header nav { gap: 12px; flex-direction: column; } .brand { font-size: 16px; } .hero { padding-top: 20px; } .hero-copy { padding-right: 0; } .upload-action { position: relative; top: auto; right: auto; display: flex; justify-content: flex-end; margin-bottom: 12px; } .upload-action[open] { z-index: 21; } .upload-panel { grid-template-columns: 1fr; gap: 20px; } .panel { padding: 22px; } .stat { padding: 17px; } .section-heading, .site-footer { align-items: flex-start; flex-direction: column; } .results-actions { width: 100%; justify-content: space-between; } .export-action[open] { position: static; } .export-action .quick-action-content { right: 0; } .receipt-heading { flex-wrap: wrap; gap: 12px; } .receipt-heading > span:first-child { flex-basis: 100%; } }

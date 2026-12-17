@@ -4,6 +4,14 @@ using ReceiptChecker.Models;
 
 namespace ReceiptChecker.Services;
 
+public sealed record StoredDataCounts(int Uploaded, int Kivra, int CategoryOverrides)
+{
+    public int Receipts => Uploaded + Kivra;
+}
+
+/// <summary>Vilka kvitton som ska tas bort: uppladdade (utan Kivra-nyckel), importerade från Kivra eller alla.</summary>
+public enum ReceiptDeleteScope { Uploaded, Kivra, All }
+
 public sealed class ReceiptStore
 {
     private readonly string connectionString;
@@ -71,6 +79,61 @@ public sealed class ReceiptStore
         command.Parameters.AddWithValue("$kivraPurchasedAt",
             kivraPurchasedAt is { } at ? at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture) : DBNull.Value);
         return await command.ExecuteNonQueryAsync(cancellationToken) == 1;
+    }
+
+    /// <summary>Antal sparade kvitton per källa samt antal kategorival.</summary>
+    public async Task<StoredDataCounts> GetCountsAsync(CancellationToken cancellationToken)
+    {
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT
+                (SELECT COUNT(*) FROM Receipts WHERE KivraKey IS NULL),
+                (SELECT COUNT(*) FROM Receipts WHERE KivraKey IS NOT NULL),
+                (SELECT COUNT(*) FROM CategoryOverrides);
+            """;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        await reader.ReadAsync(cancellationToken);
+        return new StoredDataCounts(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
+    }
+
+    /// <summary>
+    /// Tar bort kvitton (och valfritt kategorival) permanent. Databasfilen komprimeras efteråt så att
+    /// borttagna uppgifter inte ligger kvar i filens lediga utrymme. Returnerar antal borttagna kvitton.
+    /// </summary>
+    public async Task<int> DeleteReceiptsAsync(ReceiptDeleteScope scope, bool includeCategoryOverrides, CancellationToken cancellationToken)
+    {
+        int deleted;
+        await using var connection = new SqliteConnection(connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using (var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(cancellationToken))
+        {
+            await using (var command = connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = scope switch
+                {
+                    ReceiptDeleteScope.Uploaded => "DELETE FROM Receipts WHERE KivraKey IS NULL;",
+                    ReceiptDeleteScope.Kivra => "DELETE FROM Receipts WHERE KivraKey IS NOT NULL;",
+                    ReceiptDeleteScope.All => "DELETE FROM Receipts;",
+                    _ => throw new ArgumentOutOfRangeException(nameof(scope))
+                };
+                deleted = await command.ExecuteNonQueryAsync(cancellationToken);
+            }
+            if (includeCategoryOverrides)
+            {
+                await using var categories = connection.CreateCommand();
+                categories.Transaction = transaction;
+                categories.CommandText = "DELETE FROM CategoryOverrides;";
+                await categories.ExecuteNonQueryAsync(cancellationToken);
+            }
+            await transaction.CommitAsync(cancellationToken);
+        }
+        await using var vacuum = connection.CreateCommand();
+        vacuum.CommandText = "VACUUM;";
+        await vacuum.ExecuteNonQueryAsync(cancellationToken);
+        return deleted;
     }
 
     /// <summary>Kivra-nycklar för kvitton som redan är importerade.</summary>
