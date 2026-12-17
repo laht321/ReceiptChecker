@@ -38,12 +38,11 @@ Gemensam backlogg och triage för Kvittokollen. Agenter (Claude, Copilot m.fl.) 
 
 - Kivra-inloggningens livslängd (15 min efter senaste användning, högst 2 h) saknar test; kräver en klocka som kan bytas ut i tester.
 - Fler regressionstester för tolken med anonymiserade rader (`*Pant 2,00 4 8,00`, nyckelordsfall som Hallon/Cola & hallon, Färskost/färs).
-- Klockslag ur PDF är inte verifierat mot ett riktigt ICA-kvitto: tolken läser bara `ÅÅÅÅ-MM-DD HH:MM` på samma rad. Kontrollera med en uppladdad PDF och justera mönstret i `ReceiptParser` om tiden står någon annanstans.
 - Helautomatisk Kivra-synk går inte: varje import kräver en ny BankID-inloggning. Avsiktligt.
 
 ## Klart
 
-- 2026-12-17 – Läsa inköpstid ur PDF-filen när klockslaget står direkt efter datumet (se Kända problem).
+- 2026-12-17 – Läsa inköpstid ur PDF-filen när klockslaget står direkt efter datumet; verifierat mot ett riktigt ICA-kvitto.
 - 2026-12-17 – Kategorival per artikelnummer, så att ett val gäller alla förkortade varianter av ett produktnamn.
 - 2026-12-17 – Ta bort enskilda kvitton och flagga troliga dubbletter.
 - 2026-12-17 – Sidan **Sparad data** för att ta bort uppladdade kvitton, Kivra-kvitton eller allt.
