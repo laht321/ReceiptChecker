@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "receiptchecker",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "ReceiptChecker/ReceiptChecker.csproj", "--launch-profile", "http"],
+      "port": 5042
+    },
+    {
+      "name": "receiptchecker-testdb",
+      "runtimeExecutable": "dotnet",
+      "runtimeArgs": ["run", "--project", "ReceiptChecker/ReceiptChecker.csproj", "--launch-profile", "http", "--", "--ReceiptDatabasePath=C:/Users/under/AppData/Local/Temp/claude/s/360446909585/scratchpad/kivra-test/receipts.db"],
+      "port": 5042
+    }
+  ]
+}
